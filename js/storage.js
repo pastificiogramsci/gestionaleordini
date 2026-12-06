@@ -15,6 +15,9 @@ const Storage = {
     aggiornamentoInSospeso: false,
     pullInterval: null,
     pullListenerAttivo: false,
+    ascoltoAttivo: false,
+    cursoreAscolto: null,
+    controlloSospesoInterval: null,
 
     // ==========================================
     // INIZIALIZZAZIONE DROPBOX
@@ -171,6 +174,18 @@ const Storage = {
             this.aggiornamentoAutomatico();
         }, 60 * 1000);
 
+        // Ogni pochi secondi controlla (senza chiamare Dropbox) se c'è uno schermo da aggiornare
+        // rimasto in attesa perché era aperta una finestra o si stava scrivendo
+        if (this.controlloSospesoInterval) {
+            clearInterval(this.controlloSospesoInterval);
+        }
+        this.controlloSospesoInterval = setInterval(() => {
+            this.applicaAggiornamentoSospeso();
+        }, 4000);
+
+        // Ascolto quasi immediato: Dropbox avvisa appena un altro dispositivo salva qualcosa
+        this.avviaAscoltoDropbox();
+
         // Quando si torna sull'app (telefono riacceso, scheda riaperta) aggiorna subito
         if (!this.pullListenerAttivo) {
             this.pullListenerAttivo = true;
@@ -188,6 +203,7 @@ const Storage = {
             this.autoSyncInterval = null;
             console.log("⏸️ Auto-sync disattivato");
         }
+        this.ascoltoAttivo = false;
     },
 
     async syncAllToDropbox(silent = false) {
@@ -492,22 +508,89 @@ const Storage = {
                 this.aggiornamentoInSospeso = true;
             }
 
-            if (!this.aggiornamentoInSospeso || !window.app || typeof window.app.refresh !== 'function') {
-                return;
-            }
-
-            // Non toccare lo schermo se c'è una finestra aperta o si sta scrivendo
-            const modaleAperta = document.querySelector('.modal:not(.hidden)');
-            const campo = document.activeElement;
-            const staScrivendo = campo && ['INPUT', 'TEXTAREA', 'SELECT'].includes(campo.tagName);
-
-            if (modaleAperta || staScrivendo) return;
-
-            this.aggiornamentoInSospeso = false;
-            window.app.refresh();
-            Utils.showToast('🔄 Nuovi dati da un altro dispositivo', 'info');
+            this.applicaAggiornamentoSospeso();
         } catch (errore) {
             console.error('❌ Errore aggiornamento automatico:', errore);
+        }
+    },
+
+    // Ridisegna la schermata se ci sono novità in attesa e il momento è giusto (nessuna chiamata a Dropbox)
+    applicaAggiornamentoSospeso() {
+        if (!this.aggiornamentoInSospeso || !window.app || typeof window.app.refresh !== 'function') {
+            return;
+        }
+        if (document.visibilityState === 'hidden') return;
+
+        // Non toccare lo schermo se c'è una finestra aperta o si sta scrivendo
+        const modaleAperta = document.querySelector('.modal:not(.hidden)');
+        const campo = document.activeElement;
+        const staScrivendo = campo && ['INPUT', 'TEXTAREA', 'SELECT'].includes(campo.tagName);
+
+        if (modaleAperta || staScrivendo) return;
+
+        this.aggiornamentoInSospeso = false;
+        window.app.refresh();
+        Utils.showToast('🔄 Nuovi dati da un altro dispositivo', 'info');
+    },
+
+    // Resta in ascolto di Dropbox: appena un altro dispositivo salva, aggiorna subito.
+    // (Se l'ascolto non funziona, resta comunque il controllo di sicurezza ogni minuto.)
+    async avviaAscoltoDropbox() {
+        if (this.ascoltoAttivo) return;
+        this.ascoltoAttivo = true;
+        let errori = 0;
+
+        try {
+            while (this.dropboxClient && this.ascoltoAttivo) {
+                try {
+                    // App in secondo piano: niente ascolto, si riprova tra poco
+                    if (document.visibilityState === 'hidden') {
+                        await this.delay(5000);
+                        continue;
+                    }
+
+                    if (!this.cursoreAscolto) {
+                        const iniziale = await this.dropboxClient.filesListFolderGetLatestCursor({ path: '' });
+                        this.cursoreAscolto = iniziale.result.cursor;
+                    }
+
+                    const attesa = await this.dropboxClient.filesListFolderLongpoll({
+                        cursor: this.cursoreAscolto,
+                        timeout: 90
+                    });
+                    errori = 0;
+
+                    if (attesa.result.changes) {
+                        // Sposta in avanti il punto di ascolto, poi scarica le novità
+                        let passo = await this.dropboxClient.filesListFolderContinue({ cursor: this.cursoreAscolto });
+                        this.cursoreAscolto = passo.result.cursor;
+                        while (passo.result.has_more) {
+                            passo = await this.dropboxClient.filesListFolderContinue({ cursor: this.cursoreAscolto });
+                            this.cursoreAscolto = passo.result.cursor;
+                        }
+                        await this.aggiornamentoAutomatico();
+
+                        // Se in quel momento si stava salvando, riprova subito dopo
+                        if (this.salvataggiInCorso > 0) {
+                            await this.delay(1500);
+                            await this.aggiornamentoAutomatico();
+                        }
+                    }
+
+                    if (attesa.result.backoff) {
+                        await this.delay(attesa.result.backoff * 1000);
+                    }
+                } catch (erroreAscolto) {
+                    errori++;
+                    this.cursoreAscolto = null;
+                    if (erroreAscolto && erroreAscolto.status === 401 && this.dropboxRefreshToken) {
+                        try { await this.refreshAccessToken(); } catch (e) { /* si riprova */ }
+                    }
+                    await this.delay(Math.min(60000, 5000 * errori));
+                }
+            }
+        } finally {
+            this.ascoltoAttivo = false;
         }
     },
 
