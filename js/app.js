@@ -1669,10 +1669,10 @@ const App = {
                     <div>
                         <h3 class="text-xl font-bold">🍝 ${p.productName}</h3>
                         <p class="text-sm">${p.orders.length} ordini - Totale: ${(() => {
-                            const product = ProductsModule.getProductById(p.productId);
-                            const firstItem = p.orders[0] ? OrdersModule.getOrderById(p.orders[0].orderId)?.items?.find(i => i.productId === p.productId) : null;
-                            return Utils.formatProductQuantity(p.totalQty, product, firstItem);
-                        })()}</p>
+                    const product = ProductsModule.getProductById(p.productId);
+                    const firstItem = p.orders[0] ? OrdersModule.getOrderById(p.orders[0].orderId)?.items?.find(i => i.productId === p.productId) : null;
+                    return Utils.formatProductQuantity(p.totalQty, product, firstItem);
+                })()}</p>
                     </div>
                     <div class="flex items-center gap-3">
                         <span class="text-sm">${p.orders.filter(o => {
@@ -2340,7 +2340,7 @@ const App = {
             orders = orders.filter(o => o.deliveryDate && o.deliveryDate.startsWith(yearFilter));
         }
         // Nessun filtro data = mostra solo ordini futuri (non consegnati)
-        else if (!customerFilter) {
+        else if (!customerFilter && this.currentOrderFilter !== 'delivered') {
             orders = orders.filter(o => o.status !== 'delivered');
         }
 
