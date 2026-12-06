@@ -34,6 +34,12 @@ const OrdersModule = {
         console.log(`📋 Caricati ${this.orders.length} ordini`);
     },
 
+    // Ordini visibili (esclude quelli eliminati, che restano nel file solo
+    // come "segno di cancellazione" per dirlo anche agli altri dispositivi)
+    lista() {
+        return (this.orders || []).filter(o => !o.deleted);
+    },
+
     async saveOrders() {
         await Storage.saveOrders(this.orders);
         console.log("💾 Ordini salvati");
@@ -159,7 +165,7 @@ const OrdersModule = {
 
     // Elimina ordine
     deleteOrder(orderId) {
-        const index = this.orders.findIndex(o => o.id === orderId);
+        const index = this.orders.findIndex(o => o.id === orderId && !o.deleted);
 
         if (index === -1) {
             Utils.showToast("Ordine non trovato", "error");
@@ -167,7 +173,12 @@ const OrdersModule = {
         }
 
         if (confirm("Eliminare questo ordine?")) {
-            this.orders.splice(index, 1);
+            // Non lo togliamo davvero: lo segniamo come eliminato, così anche
+            // gli altri dispositivi lo nascondono e non lo rimettono più
+            const adesso = new Date().toISOString();
+            this.orders[index].deleted = true;
+            this.orders[index].deletedAt = adesso;
+            this.orders[index].updatedAt = adesso;
             this.saveOrders();
             Utils.showToast("✅ Ordine eliminato", "success");
             return true;
@@ -377,7 +388,7 @@ const OrdersModule = {
     },
 
     getOrdersWithModifications(date = null) {
-        return this.orders.filter(o => {
+        return this.lista().filter(o => {
             if (!o.modifications) return false;
             if (date && o.deliveryDate !== date) return false;
 
@@ -395,23 +406,23 @@ const OrdersModule = {
 
     // Trova ordine per ID
     getOrderById(orderId) {
-        return this.orders.find(o => o.id === orderId);
+        return this.lista().find(o => o.id === orderId);
     },
 
     // Ottieni ordini di un cliente
     getOrdersByCustomer(customerId) {
-        return this.orders.filter(o => o.customerId === customerId);
+        return this.lista().filter(o => o.customerId === customerId);
     },
 
     // Ottieni ordini per stato
     getOrdersByStatus(status) {
-        return this.orders.filter(o => o.status === status);
+        return this.lista().filter(o => o.status === status);
     },
 
     // Ottieni ordini per data di consegna
     getOrdersByDeliveryDate(date) {
         const dateStr = new Date(date).toISOString().split('T')[0];
-        return this.orders.filter(o => {
+        return this.lista().filter(o => {
             if (!o.deliveryDate) return false;
             return o.deliveryDate.startsWith(dateStr);
         });
@@ -424,7 +435,7 @@ const OrdersModule = {
 
         let totalQuantity = 0;
 
-        this.orders
+        this.lista()
             .filter(o => {
                 if (!o.deliveryDate) return false;
                 const deliveryDate = new Date(o.deliveryDate);
@@ -447,7 +458,7 @@ const OrdersModule = {
         const start = new Date(startDate);
         const end = new Date(endDate);
 
-        return this.orders.filter(o => {
+        return this.lista().filter(o => {
             if (!o.deliveryDate) return false;
             const deliveryDate = new Date(o.deliveryDate);
 
@@ -519,7 +530,7 @@ const OrdersModule = {
 
     // Ottieni ordini attivi (non consegnati/annullati)
     getActiveOrders() {
-        return this.orders.filter(o =>
+        return this.lista().filter(o =>
             o.status !== this.ORDER_STATUS.DELIVERED &&
             o.status !== this.ORDER_STATUS.CANCELLED
         );
@@ -527,7 +538,7 @@ const OrdersModule = {
 
     // Ottieni tutti gli ordini ordinati
     getAllOrders(sortBy = 'recent') {
-        const sorted = [...this.orders];
+        const sorted = [...this.lista()];
 
         switch (sortBy) {
             case 'recent':
@@ -585,7 +596,7 @@ const OrdersModule = {
 
     // Ottieni fatturato totale
     getTotalRevenue(status = null) {
-        let ordersToCount = this.orders;
+        let ordersToCount = this.lista();
 
         if (status) {
             ordersToCount = this.getOrdersByStatus(status);
@@ -601,7 +612,7 @@ const OrdersModule = {
         const start = new Date(startDate);
         const end = new Date(endDate);
 
-        return this.orders
+        return this.lista()
             .filter(o => {
                 const orderDate = new Date(o.createdAt);
                 return orderDate >= start && orderDate <= end;
@@ -612,7 +623,7 @@ const OrdersModule = {
     // Ottieni statistiche ordini
     getOrdersStats() {
         return {
-            total: this.orders.length,
+            total: this.lista().length,
             pending: this.getOrdersByStatus(this.ORDER_STATUS.PENDING).length,
             confirmed: this.getOrdersByStatus(this.ORDER_STATUS.CONFIRMED).length,
             ready: this.getOrdersByStatus(this.ORDER_STATUS.READY).length,
@@ -663,13 +674,13 @@ const OrdersModule = {
 
     // Conta ordini totali
     getOrdersCount() {
-        return this.orders.length;
+        return this.lista().length;
     },
 
     // Ottieni valore medio ordine
     getAverageOrderValue() {
-        if (this.orders.length === 0) return 0;
-        return this.getTotalRevenue() / this.orders.length;
+        if (this.lista().length === 0) return 0;
+        return this.getTotalRevenue() / this.lista().length;
     },
 
     // Formatta dettagli ordine per visualizzazione
