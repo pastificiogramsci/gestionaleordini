@@ -324,6 +324,57 @@ _Pastificio Gramsci_`;
         }
     },
 
+    // Mostra un unico riquadro con il pulsante "Invia su WhatsApp".
+    // Il tocco sul pulsante apre WhatsApp subito (il telefono lo consente solo dopo un tocco).
+    chiediInvio(titolo, azione) {
+        try {
+            const vecchio = document.getElementById('wa-invio-overlay');
+            if (vecchio) vecchio.remove();
+
+            const overlay = document.createElement('div');
+            overlay.id = 'wa-invio-overlay';
+            overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;';
+
+            const box = document.createElement('div');
+            box.style.cssText = 'background:#fff;border-radius:16px;max-width:360px;width:100%;padding:24px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,0.3);';
+
+            const testo = document.createElement('p');
+            testo.style.cssText = 'font-size:18px;font-weight:600;margin:0 0 20px 0;color:#1f2937;white-space:pre-line;';
+            testo.textContent = titolo;
+
+            const si = document.createElement('button');
+            si.id = 'wa-invio-si';
+            si.type = 'button';
+            si.textContent = '📲 Invia su WhatsApp';
+            si.style.cssText = 'display:block;width:100%;background:#16a34a;color:#fff;border:0;border-radius:12px;padding:14px;font-size:17px;font-weight:700;margin-bottom:10px;';
+
+            const no = document.createElement('button');
+            no.id = 'wa-invio-no';
+            no.type = 'button';
+            no.textContent = 'Non ora';
+            no.style.cssText = 'display:block;width:100%;background:#e5e7eb;color:#374151;border:0;border-radius:12px;padding:12px;font-size:15px;';
+
+            si.onclick = () => {
+                overlay.remove();
+                try { azione(); } catch (e) { console.error('❌ Errore invio WhatsApp:', e); }
+            };
+            no.onclick = () => overlay.remove();
+
+            box.appendChild(testo);
+            box.appendChild(si);
+            box.appendChild(no);
+            overlay.appendChild(box);
+            document.body.appendChild(overlay);
+        } catch (e) {
+            console.error('❌ Errore riquadro WhatsApp:', e);
+        }
+    },
+
+    // Apre l'indirizzo (separato per poterlo provare)
+    navigaA(url) {
+        window.location.href = url;
+    },
+
     openWhatsApp(phone, message) {
         const phoneFormatted = this.formatPhone(phone);
 
@@ -343,15 +394,32 @@ _Pastificio Gramsci_`;
         }
 
         const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        const isAndroid = /Android/i.test(navigator.userAgent);
 
         // ✅ Copia numero negli appunti come backup
         this.copyToClipboard(phoneClean);
 
         let url;
 
-        if (isMobile) {
-            // ✅ Mobile: encoding più sicuro per whatsapp://
-            // Usa encodeURIComponent E poi sostituisci caratteri problematici
+        if (isAndroid) {
+            // ✅ Android: apre direttamente WhatsApp Business (numero aziendale).
+            // Se sul telefono non c'è, ripiega sul collegamento normale wa.me.
+            const encodedMessage = encodeURIComponent(message);
+            const safeMessage = encodedMessage
+                .replace(/'/g, '%27')
+                .replace(/\(/g, '%28')
+                .replace(/\)/g, '%29')
+                .replace(/\*/g, '%2A')
+                .replace(/_/g, '%5F');
+            const alternativa = encodeURIComponent(`https://wa.me/${phoneClean}?text=${encodedMessage}`);
+            url = `intent://send?phone=${phoneClean}&text=${safeMessage}` +
+                `#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=${alternativa};end`;
+
+            console.log('📱 Android - WhatsApp Business');
+            console.log('📞 Numero:', phoneClean);
+
+        } else if (isMobile) {
+            // ✅ Altri telefoni (iPhone...): app WhatsApp
             const safeMessage = encodeURIComponent(message)
                 .replace(/'/g, '%27')  // Apostrofi
                 .replace(/\(/g, '%28')  // Parentesi
@@ -363,8 +431,6 @@ _Pastificio Gramsci_`;
 
             console.log('📱 Mobile - App WhatsApp');
             console.log('📞 Numero:', phoneClean);
-            console.log('📝 Messaggio length:', message.length);
-            console.log('🔗 URL:', url.substring(0, 200) + '...');
 
         } else {
             // ✅ Desktop: wa.me funziona meglio
@@ -377,11 +443,8 @@ _Pastificio Gramsci_`;
 
         try {
             if (isMobile) {
-                // ✅ IMPORTANTE: Mostra alert PRIMA di aprire per verificare
-                // (rimuovi dopo aver verificato che funziona)
-                if (confirm(`📱 Apro WhatsApp per:\n${phoneClean}\n\n(Il numero è negli appunti)\n\nContinua?`)) {
-                    window.location.href = url;
-                }
+                // Apre WhatsApp direttamente, senza altre conferme
+                this.navigaA(url);
             } else {
                 const newWindow = window.open(url, '_blank');
 
