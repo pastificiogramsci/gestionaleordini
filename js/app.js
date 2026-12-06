@@ -2097,7 +2097,7 @@ const App = {
             const modItem = order.modifications.toAdd[index];
             const orderItem = order.items.find(i => i.productId === modItem.productId);
             if (orderItem) {
-                orderItem.prepared = true;
+                OrdersModule.impostaPreparato(order, orderItem, true);
             }
         }
 

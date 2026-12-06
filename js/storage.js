@@ -594,6 +594,41 @@ const Storage = {
         }
     },
 
+    // Quando due copie dello stesso ordine sono diverse, tiene la più recente
+    // ma recupera i segni "preparato / non preparato" fatti più di recente dall'altra copia.
+    // Così due persone che preparano prodotti diversi dello stesso ordine non si cancellano a vicenda.
+    riconciliaPreparazione(vincente, altro) {
+        if (!vincente || !altro || !Array.isArray(vincente.items) || !Array.isArray(altro.items)) {
+            return vincente;
+        }
+
+        let cambiato = false;
+        const items = vincente.items.map((it, i) => {
+            const o = altro.items[i];
+            if (!o || o.productId !== it.productId) return it;
+
+            const tIt = new Date(it.preparedAt || 0).getTime();
+            const tO = new Date(o.preparedAt || 0).getTime();
+
+            if (tO > tIt) {
+                if (o.prepared !== it.prepared) cambiato = true;
+                return { ...it, prepared: o.prepared, preparedAt: o.preparedAt };
+            }
+            return it;
+        });
+
+        if (!cambiato) return vincente;
+
+        const risultato = { ...vincente, items };
+
+        // Se ora tutti i prodotti sono preparati e l'ordine era "in preparazione", è pronto
+        if (risultato.status === 'in_preparation' && items.length > 0 && items.every(i => i.prepared)) {
+            risultato.status = 'ready';
+        }
+
+        return risultato;
+    },
+
     mergeData(key, localData, remoteData) {
         // Se non sono array, usa i dati locali (più sicuro)
         if (!Array.isArray(localData) || !Array.isArray(remoteData)) {
@@ -662,7 +697,7 @@ const Storage = {
 
                 if (localTime > remoteTime) {
                     merged.set(itemId, {
-                        ...item,
+                        ...this.riconciliaPreparazione(item, existing),
                         _source: 'local'
                     });
                     updated++;
@@ -670,12 +705,16 @@ const Storage = {
                 } else if (localTime.getTime() === remoteTime.getTime()) {
                     // Stesso timestamp - usa locale per sicurezza
                     merged.set(itemId, {
-                        ...item,
+                        ...this.riconciliaPreparazione(item, existing),
                         _source: 'local'
                     });
                     kept++;
                 } else {
-                    // Remoto più recente, mantieni quello
+                    // Remoto più recente, mantieni quello (recuperando i segni di preparazione locali più recenti)
+                    merged.set(itemId, {
+                        ...this.riconciliaPreparazione(existing, item),
+                        _source: 'remote'
+                    });
                     kept++;
                     console.log(`   ⏸️ Mantenuto remoto: ${itemId.substring(0, 8)}... (remoto più recente)`);
                 }
