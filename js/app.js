@@ -1487,33 +1487,43 @@ const App = {
         }
     },
 
+    // Finestra dei premi disponibili di un cliente: si riscuote un premio alla volta
     showAvailableRewards(customerId) {
         const rewards = FidelityModule.getAvailableRewards(customerId);
         if (rewards.length === 0) {
             Utils.showToast("Nessun premio disponibile", "info");
             return;
         }
+        this.renderRewardsOverlay(customerId);
+    },
+
+    renderRewardsOverlay(customerId) {
+        // Chiude la finestra precedente (se aperta) e la ridisegna con i premi rimasti
+        const vecchia = document.getElementById('rewards-overlay');
+        if (vecchia) vecchia.remove();
+
+        const rewards = FidelityModule.getAvailableRewards(customerId);
+        if (rewards.length === 0) return;
 
         const customer = CustomersModule.getCustomerById(customerId);
-        const html = `
-        <div class="space-y-2">
-            <h3 class="font-bold">Premi disponibili per ${customer.firstName} ${customer.lastName}</h3>
-            ${rewards.map(r => `
-                <div class="flex justify-between items-center bg-green-50 p-3 rounded">
-                    <span>${r.description}</span>
-                    <button onclick="app.redeemRewardConfirm('${customerId}', '${r.id}')" class="bg-green-600 text-white px-3 py-1 rounded">Riscuoti</button>
-                </div>
-            `).join('')}
-        </div>
-    `;
+        const nome = customer ? `${customer.firstName || ''} ${customer.lastName || ''}`.trim() : 'cliente';
 
-        // Mostra in un alert temporaneo (o puoi fare un modal dedicato)
         const div = document.createElement('div');
+        div.id = 'rewards-overlay';
         div.innerHTML = `
-        <div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onclick="this.remove()">
-            <div class="bg-white rounded-lg p-6 max-w-md" onclick="event.stopPropagation()">
-                ${html}
-                <button onclick="this.parentElement.parentElement.remove()" class="w-full mt-4 bg-gray-200 px-4 py-2 rounded">Chiudi</button>
+        <div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" onclick="document.getElementById('rewards-overlay').remove()">
+            <div class="bg-white rounded-lg p-6 max-w-md w-full" onclick="event.stopPropagation()">
+                <h3 class="font-bold text-lg mb-1">🎁 Premi di ${nome}</h3>
+                <p class="text-sm text-gray-600 mb-3">${rewards.length === 1 ? 'C\'è 1 premio da riscuotere.' : `Ci sono ${rewards.length} premi da riscuotere: tocca "Riscuoti" sul premio che il cliente ritira adesso.`}</p>
+                <div class="space-y-2">
+                    ${rewards.map((r, i) => `
+                        <div class="flex justify-between items-center bg-green-50 p-3 rounded">
+                            <span>${rewards.length > 1 ? `<b>${i + 1}.</b> ` : ''}${r.description}</span>
+                            <button onclick="app.redeemRewardConfirm('${customerId}', '${r.id}')" class="bg-green-600 text-white px-3 py-1 rounded">Riscuoti</button>
+                        </div>
+                    `).join('')}
+                </div>
+                <button onclick="document.getElementById('rewards-overlay').remove()" class="w-full mt-4 bg-gray-200 px-4 py-2 rounded">Chiudi</button>
             </div>
         </div>
     `;
@@ -1521,11 +1531,33 @@ const App = {
     },
 
     redeemRewardConfirm(customerId, rewardId) {
-        if (confirm("Confermi il riscatto del premio?")) {
-            FidelityModule.redeemReward(customerId, rewardId);
-            document.querySelector('.fixed.inset-0').remove();
-            this.loadFidelity();
-            Utils.showToast("✅ Premio riscattato!", "success");
+        const premio = FidelityModule.getFidelityCustomer(customerId)?.rewards.find(r => r.id === rewardId);
+        if (!premio || premio.redeemed) {
+            Utils.showToast("⚠️ Questo premio risulta già riscosso", "warning");
+            this.renderRewardsOverlay(customerId);
+            return;
+        }
+
+        if (!confirm(`Confermi il ritiro di questo premio?\n\n${premio.description}`)) return;
+
+        // Riscuote SOLO il premio scelto
+        if (!FidelityModule.redeemReward(customerId, rewardId)) return;
+
+        Utils.showToast("✅ Premio riscosso!", "success");
+
+        const rimasti = FidelityModule.getAvailableRewards(customerId).length;
+
+        // Aggiorna la finestra (mostra i premi ancora da riscuotere) e la pagina Fidelity
+        this.renderRewardsOverlay(customerId);
+        this.loadFidelity();
+
+        // Un solo riquadro per avvisare il cliente su WhatsApp
+        const customer = CustomersModule.getCustomerById(customerId);
+        if (customer && customer.phone) {
+            WhatsAppModule.chiediInvio(
+                '🎁 Premio riscosso!\n\nAvvisare il cliente su WhatsApp?',
+                () => WhatsAppModule.sendRewardRedeemedMessage(customer, premio, rimasti)
+            );
         }
     },
 
