@@ -156,6 +156,43 @@ _Pastificio Gramsci_`;
         this.openWhatsApp(phone, message);
     },
 
+    // Messaggio "premio riscosso"
+    sendRewardRedeemedMessage(customer, reward, remaining = 0) {
+        const phone = this.formatPhone(customer.phone);
+        if (!phone) {
+            Utils.showToast("❌ Cliente senza numero di telefono", "error");
+            return;
+        }
+
+        const displayName = this.getDisplayName(customer);
+        const descrizione = (reward && reward.description) || 'Il tuo premio';
+
+        let message = `🎁 *PREMIO RISCOSSO* 🎁
+
+Ciao ${displayName}!
+
+Hai ritirato il tuo premio:
+✅ ${descrizione}`;
+
+        if (remaining > 0) {
+            message += `
+
+Hai ancora ${remaining} ${remaining === 1 ? 'premio' : 'premi'} da ritirare! 🎉`;
+        } else {
+            message += `
+
+Continua a raccogliere bollini per il prossimo! ⭐`;
+        }
+
+        message += `
+
+Grazie per essere un nostro cliente! 😊
+
+_Pastificio Gramsci_`;
+
+        this.openWhatsApp(phone, message);
+    },
+
     // Invia notifica modifica ordine
     sendOrderModification(order, oldOrder = null) {
         const customer = CustomersModule.getCustomerById(order.customerId);
@@ -402,8 +439,8 @@ _Pastificio Gramsci_`;
         let url;
 
         if (isAndroid) {
-            // ✅ Android: apre direttamente WhatsApp Business (numero aziendale).
-            // Se sul telefono non c'è, ripiega sul collegamento normale wa.me.
+            // ✅ Android: apre SOLO WhatsApp Business (numero aziendale).
+            // Niente ripiego sul WhatsApp normale: così il numero personale non viene mai usato.
             const encodedMessage = encodeURIComponent(message);
             const safeMessage = encodedMessage
                 .replace(/'/g, '%27')
@@ -411,9 +448,8 @@ _Pastificio Gramsci_`;
                 .replace(/\)/g, '%29')
                 .replace(/\*/g, '%2A')
                 .replace(/_/g, '%5F');
-            const alternativa = encodeURIComponent(`https://wa.me/${phoneClean}?text=${encodedMessage}`);
             url = `intent://send?phone=${phoneClean}&text=${safeMessage}` +
-                `#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=${alternativa};end`;
+                `#Intent;scheme=whatsapp;package=com.whatsapp.w4b;end`;
 
             console.log('📱 Android - WhatsApp Business');
             console.log('📞 Numero:', phoneClean);

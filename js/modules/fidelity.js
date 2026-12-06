@@ -92,6 +92,8 @@ const FidelityModule = {
             rewardsEarned++;
         }
 
+        fidelity.updatedAt = new Date().toISOString();
+
         // Cronologia
         fidelity.history.push({
             id: Utils.generateId(),
@@ -147,6 +149,7 @@ const FidelityModule = {
 
         const stampsBefore = fidelity.stamps;
         fidelity.stamps = Math.max(0, fidelity.stamps - stampsToRemove);
+        fidelity.updatedAt = new Date().toISOString();
         const actualRemoved = stampsBefore - fidelity.stamps;
 
         // Cronologia con motivo
@@ -186,6 +189,7 @@ const FidelityModule = {
         };
 
         fidelity.rewards.push(reward);
+        fidelity.updatedAt = new Date().toISOString();
 
         fidelity.history.push({
             id: Utils.generateId(),
@@ -222,6 +226,7 @@ const FidelityModule = {
 
         reward.redeemed = true;
         reward.redeemedAt = new Date().toISOString();
+        fidelity.updatedAt = reward.redeemedAt;
 
         fidelity.history.push({
             id: Utils.generateId(),
@@ -232,7 +237,6 @@ const FidelityModule = {
         });
 
         this.saveFidelity();
-        Utils.showToast("✅ Premio riscattato!", "success");
         return true;
     },
 
