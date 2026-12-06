@@ -9,6 +9,12 @@ const Storage = {
     dropboxRefreshToken: null,
     autoSyncInterval: null,
     lastLocalSave: {},
+    ultimaRev: {},
+    salvataggiInCorso: 0,
+    aggiornamentoInCorso: false,
+    aggiornamentoInSospeso: false,
+    pullInterval: null,
+    pullListenerAttivo: false,
 
     // ==========================================
     // INIZIALIZZAZIONE DROPBOX
@@ -156,6 +162,24 @@ const Storage = {
         }, 5 * 60 * 1000);
 
         console.log("✅ Auto-sync attivato (ogni 5 minuti)");
+
+        // Aggiornamento automatico dagli altri dispositivi (ogni minuto)
+        if (this.pullInterval) {
+            clearInterval(this.pullInterval);
+        }
+        this.pullInterval = setInterval(() => {
+            this.aggiornamentoAutomatico();
+        }, 60 * 1000);
+
+        // Quando si torna sull'app (telefono riacceso, scheda riaperta) aggiorna subito
+        if (!this.pullListenerAttivo) {
+            this.pullListenerAttivo = true;
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') {
+                    this.aggiornamentoAutomatico();
+                }
+            });
+        }
     },
 
     stopAutoSync() {
@@ -248,6 +272,7 @@ const Storage = {
     async saveDropbox(key, data, tentativo = 0) {
         if (!this.dropboxClient) return;
 
+        this.salvataggiInCorso++;
         try {
             // 1. Crea metadata con timestamp e device info
             const metadata = {
@@ -332,12 +357,15 @@ const Storage = {
             const content = JSON.stringify(payload);
             const path = key.startsWith('/') ? key : `/${key}.json`;
 
-            await this.dropboxClient.filesUpload({
+            const rispostaUpload = await this.dropboxClient.filesUpload({
                 path: path,
                 contents: content,
                 mode: revAttuale ? { '.tag': 'update', update: revAttuale } : 'overwrite',
                 autorename: false
             });
+            if (rispostaUpload && rispostaUpload.result) {
+                this.ultimaRev[key] = rispostaUpload.result.rev;
+            }
 
             // 5. Aggiorna timestamp del salvataggio locale
             this.lastLocalSave[key] = new Date().toISOString();
@@ -360,6 +388,126 @@ const Storage = {
                     return await this.saveDropbox(key, data);
                 }
             }
+        } finally {
+            this.salvataggiInCorso--;
+        }
+    },
+
+    // ==========================================
+    // AGGIORNAMENTO AUTOMATICO DA ALTRI DISPOSITIVI
+    // ==========================================
+
+    // Scarica da Dropbox solo i file cambiati da un altro dispositivo e li unisce ai dati locali.
+    // Restituisce true se qualcosa è cambiato.
+    async aggiornaDaDropbox() {
+        if (!this.dropboxClient || this.aggiornamentoInCorso || this.salvataggiInCorso > 0) return false;
+
+        const moduli = {
+            CUSTOMERS: () => (typeof CustomersModule !== 'undefined' ? CustomersModule.customers : null),
+            PRODUCTS: () => (typeof ProductsModule !== 'undefined' ? ProductsModule.products : null),
+            ORDERS: () => (typeof OrdersModule !== 'undefined' ? OrdersModule.orders : null),
+            FIDELITY: () => (typeof FidelityModule !== 'undefined' ? FidelityModule.fidelityCustomers : null),
+            CAMPAIGNS: () => (typeof CouponsModule !== 'undefined' ? CouponsModule.campaigns : null)
+        };
+
+        const firma = (lista) => JSON.stringify(
+            [...lista].sort((a, b) => String(a.id || a.customerId).localeCompare(String(b.id || b.customerId)))
+        );
+
+        this.aggiornamentoInCorso = true;
+        let cambiato = false;
+
+        try {
+            // Una sola richiesta: elenco dei file nella cartella con la loro versione
+            const versioni = {};
+            try {
+                const raccogli = (r) => r.result.entries.forEach(e => {
+                    if (e['.tag'] === 'file') versioni[e.path_lower] = e.rev;
+                });
+                let risposta = await this.dropboxClient.filesListFolder({ path: '' });
+                raccogli(risposta);
+                while (risposta.result.has_more) {
+                    risposta = await this.dropboxClient.filesListFolderContinue({ cursor: risposta.result.cursor });
+                    raccogli(risposta);
+                }
+            } catch (erroreElenco) {
+                if (erroreElenco.status === 401 && this.dropboxRefreshToken) {
+                    await this.refreshAccessToken();
+                }
+                return false;
+            }
+
+            for (const nome of Object.keys(moduli)) {
+                // Se l'utente sta salvando, lascia stare: riproviamo al prossimo giro
+                if (this.salvataggiInCorso > 0) break;
+
+                const chiave = CONFIG.DROPBOX_PATHS[nome];
+                const lista = moduli[nome]();
+                if (!chiave || !Array.isArray(lista)) continue;
+
+                try {
+                    // File non ancora esistente, oppure nessuna novità
+                    const revRemota = versioni[chiave.toLowerCase()];
+                    if (!revRemota || revRemota === this.ultimaRev[chiave]) continue;
+
+                    const remoto = await this.loadDropbox(chiave);
+                    if (!remoto || !Array.isArray(remoto.data)) continue;
+
+                    // Se nel frattempo è partito un salvataggio, rinuncia e riprova più tardi
+                    if (this.salvataggiInCorso > 0) break;
+
+                    const unito = this.mergeData(chiave, lista, remoto.data);
+                    this.ultimaRev[chiave] = remoto.rev;
+
+                    if (firma(unito) !== firma(lista)) {
+                        lista.splice(0, lista.length, ...unito);
+                        if (CONFIG.STORAGE_KEYS[nome]) {
+                            this.saveLocal(CONFIG.STORAGE_KEYS[nome], lista);
+                        }
+                        cambiato = true;
+                    }
+                } catch (erroreFile) {
+                    if (erroreFile.status === 401 && this.dropboxRefreshToken) {
+                        await this.refreshAccessToken();
+                        break;
+                    }
+                    // File non ancora esistente (409) o errore di rete: si riprova al prossimo giro
+                }
+            }
+        } finally {
+            this.aggiornamentoInCorso = false;
+        }
+
+        return cambiato;
+    },
+
+    // Aggiorna i dati e, se è il momento giusto, ridisegna la schermata
+    async aggiornamentoAutomatico() {
+        try {
+            // App in secondo piano (scheda nascosta, telefono in tasca): nessuna richiesta
+            if (document.visibilityState === 'hidden') return;
+
+            const cambiato = await this.aggiornaDaDropbox();
+            if (cambiato) {
+                this.aggiornamentoInSospeso = true;
+            }
+
+            if (!this.aggiornamentoInSospeso || !window.app || typeof window.app.refresh !== 'function') {
+                return;
+            }
+
+            // Non toccare lo schermo se c'è una finestra aperta o si sta scrivendo
+            const modaleAperta = document.querySelector('.modal:not(.hidden)');
+            const campo = document.activeElement;
+            const staScrivendo = campo && ['INPUT', 'TEXTAREA', 'SELECT'].includes(campo.tagName);
+
+            if (modaleAperta || staScrivendo) return;
+
+            this.aggiornamentoInSospeso = false;
+            window.app.refresh();
+            Utils.showToast('🔄 Nuovi dati da un altro dispositivo', 'info');
+        } catch (errore) {
+            console.error('❌ Errore aggiornamento automatico:', errore);
         }
     },
 
@@ -699,6 +847,7 @@ const Storage = {
 
                 if (attempt === maxRetries - 1) {
                     console.error('❌ Troppi tentativi, uso counter locale');
+                    Utils.showToast('⚠️ Numero ordine calcolato senza Dropbox: controlla che non sia ripetuto', 'error');
                     return this.getNextOrderNumberLocal(deliveryDate);
                 }
             }
@@ -735,23 +884,56 @@ const Storage = {
                 if (lockAge < timeout) {
                     return false;
                 }
+
+                // Lock scaduto: lo elimina solo se nessuno l'ha già sostituito nel frattempo
                 console.log('🔓 Lock scaduto, lo sostituisco');
+                try {
+                    await this.dropboxClient.filesDeleteV2({ path: lockKey, parent_rev: existing.rev });
+                } catch (erroreCancellazione) {
+                    return false;
+                }
             }
 
-            await this.saveDropbox(lockKey, lockData);
-
-            await this.delay(50);
-            const verify = await this.loadDropbox(lockKey);
-
-            if (verify?.data?.deviceId === this.getDeviceId()) {
-                return true;
-            }
-
-            return false;
+            // Crea il lock solo se non esiste già: Dropbox rifiuta il secondo tentativo
+            return await this.creaSeNonEsiste(lockKey, lockData);
 
         } catch (error) {
             console.error('❌ Errore acquisizione lock:', error);
             return false;
+        }
+    },
+
+    // Crea un file solo se non esiste già. Restituisce false se qualcuno l'ha creato prima
+    async creaSeNonEsiste(key, data) {
+        const encryptedData = AuthManager.encrypt(data);
+        if (!encryptedData) return false;
+
+        const payload = {
+            encrypted: true,
+            version: '2.1',
+            metadata: {
+                lastModified: new Date().toISOString(),
+                deviceId: this.getDeviceId(),
+                recordCount: 0,
+                version: '2.1'
+            },
+            data: encryptedData
+        };
+
+        try {
+            const risposta = await this.dropboxClient.filesUpload({
+                path: key.startsWith('/') ? key : `/${key}.json`,
+                contents: JSON.stringify(payload),
+                mode: { '.tag': 'add' },
+                autorename: false
+            });
+            if (risposta && risposta.result) {
+                this.ultimaRev[key] = risposta.result.rev;
+            }
+            return true;
+        } catch (error) {
+            if (error.status === 409) return false;
+            throw error;
         }
     },
 
