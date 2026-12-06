@@ -710,48 +710,95 @@
                 </button>
             </div>
 
-            <!-- Filtri Compatti -->
-            <div class="bg-white rounded-lg shadow-lg p-4 mb-6">
-                <details open>
-                    <summary class="font-bold cursor-pointer mb-3">🔍 Filtri</summary>
-                    <div class="grid grid-cols-2 md:grid-cols-6 gap-3">
-                        <!-- NUOVO: Ricerca Cliente -->
-                        <div>
-                            <label class="block text-xs text-gray-600 mb-1">🔍 Cliente</label>
-                            <input type="text" id="order-customer-filter" placeholder="Nome o cognome..."
-                                class="w-full px-3 py-2 border rounded text-sm" oninput="app.applyOrderFilters()">
-                        </div>
-                        <div>
-                            <label class="block text-xs text-gray-600 mb-1">Data specifica</label>
-                            <input type="date" id="order-date-filter" class="w-full px-3 py-2 border rounded text-sm"
-                                onchange="app.applyOrderFilters()">
-                        </div>
-                        <div>
-                            <label class="block text-xs text-gray-600 mb-1">Mese</label>
-                            <input type="month" id="order-month-filter" class="w-full px-3 py-2 border rounded text-sm"
-                                onchange="app.applyOrderFilters()">
-                        </div>
-                        <div>
-                            <label class="block text-xs text-gray-600 mb-1">Anno</label>
-                            <select id="order-year-filter" class="w-full px-3 py-2 border rounded text-sm"
-                                onchange="app.applyOrderFilters()">
-                                <option value="">Tutti</option>
-                            </select>
-                        </div>
-                        <div class="flex items-end">
-                            <button onclick="app.showAllOrders()"
-                                class="w-full bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 text-sm font-bold">
-                                📋 Tutti
-                            </button>
-                        </div>
-                        <div class="flex items-end">
-                            <button onclick="app.clearOrderFilters()"
-                                class="w-full bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600 text-sm font-bold">
-                                🔄 Reset
-                            </button>
-                        </div>
+            <!-- Filtri per Stato -->
+            <div class="grid grid-cols-2 md:grid-cols-6 gap-3 mb-4">
+                <button onclick="app.filterOrders('active')" id="filter-active"
+                    class="bg-blue-50 border-2 border-blue-300 px-4 py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
+                    <div class="flex justify-between items-center">
+                        <span>📋 Da fare</span>
+                        <span class="text-2xl text-blue-600" id="count-active">0</span>
                     </div>
-                </details>
+                </button>
+
+                <button onclick="app.filterOrders('pending')" id="filter-pending"
+                    class="bg-yellow-50 border-2 border-yellow-300 px-4 py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
+                    <div class="flex justify-between items-center">
+                        <span>⏳ In attesa</span>
+                        <span class="text-2xl text-yellow-600" id="count-pending">0</span>
+                    </div>
+                </button>
+
+                <button onclick="app.filterOrders('in_preparation')" id="filter-in_preparation"
+                    class="bg-purple-50 border-2 border-purple-300 px-4 py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
+                    <div class="flex justify-between items-center">
+                        <span>🍝 In prep.</span>
+                        <span class="text-2xl text-purple-600" id="count-in_preparation">0</span>
+                    </div>
+                </button>
+
+                <button onclick="app.filterOrders('ready')" id="filter-ready"
+                    class="bg-green-50 border-2 border-green-300 px-4 py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
+                    <div class="flex justify-between items-center">
+                        <span>✅ Pronti</span>
+                        <span class="text-2xl text-green-600" id="count-ready">0</span>
+                    </div>
+                </button>
+
+                <button onclick="app.filterOrders('delivered')" id="filter-delivered"
+                    class="bg-gray-50 border-2 border-gray-300 px-4 py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
+                    <div class="flex justify-between items-center">
+                        <span>🚚 Consegnati</span>
+                        <span class="text-2xl text-gray-600" id="count-delivered">0</span>
+                    </div>
+                </button>
+
+                <button onclick="app.filterOrders('all')" id="filter-all"
+                    class="bg-white border-2 border-gray-300 px-4 py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
+                    <div class="flex justify-between items-center">
+                        <span>📦 Tutti</span>
+                        <span class="text-2xl text-gray-600" id="count-all">0</span>
+                    </div>
+                </button>
+            </div>
+
+            <!-- Filtri: cliente e periodo -->
+            <div class="bg-white rounded-lg shadow-lg p-4 mb-6">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-xs text-gray-600 mb-1">🔍 Cliente</label>
+                        <input type="text" id="order-customer-filter" placeholder="Nome o cognome..."
+                            class="w-full px-3 py-2 border rounded text-sm" oninput="app.applyOrderFilters()">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-600 mb-1">Consegna dal</label>
+                        <input type="date" id="order-date-from" class="w-full px-3 py-2 border rounded text-sm"
+                            onchange="app.applyOrderFilters()">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-600 mb-1">Consegna al</label>
+                        <input type="date" id="order-date-to" class="w-full px-3 py-2 border rounded text-sm"
+                            onchange="app.applyOrderFilters()">
+                    </div>
+                    <div class="flex items-end">
+                        <button onclick="app.clearOrderFilters()"
+                            class="w-full bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600 text-sm font-bold">
+                            🔄 Azzera filtri
+                        </button>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2 mt-3">
+                    <button onclick="app.setOrderPeriod('today')"
+                        class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-sm font-bold hover:bg-blue-200">Oggi</button>
+                    <button onclick="app.setOrderPeriod('tomorrow')"
+                        class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-sm font-bold hover:bg-blue-200">Domani</button>
+                    <button onclick="app.setOrderPeriod('week')"
+                        class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-sm font-bold hover:bg-blue-200">Questa settimana</button>
+                    <button onclick="app.setOrderPeriod('month')"
+                        class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-sm font-bold hover:bg-blue-200">Questo mese</button>
+                    <button onclick="app.setOrderPeriod('all')"
+                        class="px-3 py-1 rounded-full bg-gray-100 text-gray-800 text-sm font-bold hover:bg-gray-200">Tutti i periodi</button>
+                </div>
+                <p id="orders-filter-summary" class="text-sm text-gray-600 mt-3"></p>
             </div>
 
             <!-- Filtro Prodotto -->
@@ -794,49 +841,6 @@
                         </div>
                     </div>
                 </details>
-            </div>
-
-            <!-- Filtri per Stato (Grandi) -->
-            <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
-                <button onclick="app.filterOrders('all')" id="filter-all"
-                    class="bg-white border-2 border-gray-300 px-4 py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
-                    <div class="flex justify-between items-center">
-                        <span>📦 Tutti</span>
-                        <span class="text-2xl text-gray-600" id="count-all">0</span>
-                    </div>
-                </button>
-
-                <button onclick="app.filterOrders('pending')" id="filter-pending"
-                    class="bg-yellow-50 border-2 border-yellow-300 px-4 py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
-                    <div class="flex justify-between items-center">
-                        <span>⏳ In attesa</span>
-                        <span class="text-2xl text-yellow-600" id="count-pending">0</span>
-                    </div>
-                </button>
-
-                <button onclick="app.filterOrders('in_preparation')" id="filter-in_preparation"
-                    class="bg-purple-50 border-2 border-purple-300 px-4 py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
-                    <div class="flex justify-between items-center">
-                        <span>🍝 In prep.</span>
-                        <span class="text-2xl text-purple-600" id="count-in_preparation">0</span>
-                    </div>
-                </button>
-
-                <button onclick="app.filterOrders('ready')" id="filter-ready"
-                    class="bg-green-50 border-2 border-green-300 px-4 py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
-                    <div class="flex justify-between items-center">
-                        <span>✅ Pronti</span>
-                        <span class="text-2xl text-green-600" id="count-ready">0</span>
-                    </div>
-                </button>
-
-                <button onclick="app.filterOrders('delivered')" id="filter-delivered"
-                    class="bg-gray-50 border-2 border-gray-300 px-4 py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
-                    <div class="flex justify-between items-center">
-                        <span>🚚 Consegnati</span>
-                        <span class="text-2xl text-gray-600" id="count-delivered">0</span>
-                    </div>
-                </button>
             </div>
 
             <!-- Lista Ordini -->
