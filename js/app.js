@@ -331,25 +331,8 @@ const App = {
                 this.loadDashboard();
                 break;
             case 'orders':
-                // Resetta i filtri data
-                document.getElementById('order-date-filter').value = '';
-                document.getElementById('order-month-filter').value = '';
-                document.getElementById('order-year-filter').value = '';
-
-                // Resetta filtro stato
-                this.currentOrderFilter = null;
-
-                this.populateYearFilter();
-                this.populateProductFilter();
-                this.updateOrdersStats();
-                this.updateFilterButtons();
-
-                // Mostra tutti gli ordini futuri (da oggi in poi)
-                const today = new Date().toISOString().split('T')[0];
-                const futureOrders = OrdersModule.getAllOrders('delivery_with_order_number')
-                    .filter(o => !o.deliveryDate || o.deliveryDate >= today);
-
-                this.displayOrders(futureOrders);
+                // Mantiene i filtri scelti: l'elenco resta uguale dopo ogni aggiornamento
+                this.loadOrders();
                 break;
             case 'preparation':
                 this.openPreparationItems.clear();
@@ -558,26 +541,14 @@ const App = {
     },
 
     loadOrders() {
-        this.populateYearFilter();
         this.populateProductFilter();
         this.updateOrdersStats();
-        this.updateFilterButtons();
-
-        // Se c'è un filtro attivo, applicalo
-        if (this.currentOrderFilter && this.currentOrderFilter !== 'all') {
-            this.applyOrderFilters();
-        } else {
-            // Altrimenti mostra tutti gli ordini futuri
-            const today = new Date().toISOString().split('T')[0];
-            const futureOrders = OrdersModule.getAllOrders('delivery_with_order_number')
-                .filter(o => o.status !== 'delivered');
-            this.displayOrders(futureOrders);
-        }
+        this.applyOrderFilters();
     },
 
     updateOrdersStats() {
         const orders = OrdersModule.getAllOrders('delivery_with_order_number');
-        const today = new Date().toISOString().split('T')[0];
+        const today = this.dataLocale();
 
         // Stats header
         const todayOrders = orders.filter(o => o.deliveryDate === today).length;
@@ -585,6 +556,7 @@ const App = {
         const preparation = orders.filter(o => o.status === 'in_preparation').length;
         const ready = orders.filter(o => o.status === 'ready').length;
         const delivered = orders.filter(o => o.status === 'delivered').length;
+        const active = orders.filter(o => o.status !== 'delivered').length;
 
         this.updateElement('orders-stat-today', todayOrders);
         this.updateElement('orders-stat-pending', pending);
@@ -592,6 +564,7 @@ const App = {
         this.updateElement('orders-stat-ready', ready);
 
         // Contatori bottoni filtro
+        this.updateElement('count-active', active);
         this.updateElement('count-all', orders.length);
         this.updateElement('count-pending', pending);
         this.updateElement('count-in_preparation', preparation);
@@ -2117,6 +2090,7 @@ const App = {
 
     displayOrders(orders) {
         const container = document.getElementById('orders-list');
+        this.ultimiOrdiniMostrati = orders;
 
         if (!orders || orders.length === 0) {
             container.innerHTML = '<p class="text-center text-gray-500 py-8">Nessun ordine trovato</p>';
@@ -2272,133 +2246,157 @@ const App = {
         }).join('');
     },
 
+    // ==========================================
+    // FILTRI ORDINI: un'unica regola per tutta la schermata
+    // Stato: 'active' (da fare, predefinito), 'pending', 'in_preparation',
+    //        'ready', 'delivered', 'all'
+    // Poi si applicano cliente e periodo (dal / al)
+    // ==========================================
+
+    // Data di oggi nel fuso orario locale (formato AAAA-MM-GG)
+    dataLocale(d = new Date()) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    },
+
     toggleOrderDay(date) {
         if (this.openOrderDays.has(date)) {
             this.openOrderDays.delete(date);
         } else {
             this.openOrderDays.add(date);
         }
-        this.loadOrders();
+        // Ridisegna esattamente l'elenco che si sta guardando, senza cambiare filtri
+        if (this.ultimiOrdiniMostrati) {
+            this.displayOrders(this.ultimiOrdiniMostrati);
+        } else {
+            this.loadOrders();
+        }
     },
 
     filterOrders(status) {
         this.currentOrderFilter = status;
-        this.updateFilterButtons(); // ← AGGIUNGI questa riga
+        this.applyOrderFilters();
+    },
 
-        if (status === 'all') {
-            this.applyOrderFilters();
-        } else {
-            let orders = OrdersModule.getAllOrders('delivery_with_order_number').filter(o => o.status === status);
+    setOrderPeriod(tipo) {
+        const oggi = new Date();
+        let da = '';
+        let a = '';
 
-            // Applica anche filtri data se attivi
-            const dateFilter = document.getElementById('order-date-filter').value;
-            const monthFilter = document.getElementById('order-month-filter').value;
-            const yearFilter = document.getElementById('order-year-filter').value;
-
-            if (dateFilter) {
-                orders = orders.filter(o => o.deliveryDate === dateFilter);
-            } else if (monthFilter) {
-                orders = orders.filter(o => o.deliveryDate && o.deliveryDate.startsWith(monthFilter));
-            } else if (yearFilter) {
-                orders = orders.filter(o => o.deliveryDate && o.deliveryDate.startsWith(yearFilter));
-            }
-
-            this.displayOrders(orders);
+        if (tipo === 'today') {
+            da = a = this.dataLocale(oggi);
+        } else if (tipo === 'tomorrow') {
+            const domani = new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate() + 1);
+            da = a = this.dataLocale(domani);
+        } else if (tipo === 'week') {
+            const giorniDaLunedi = (oggi.getDay() + 6) % 7;
+            const lunedi = new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate() - giorniDaLunedi);
+            const domenica = new Date(lunedi.getFullYear(), lunedi.getMonth(), lunedi.getDate() + 6);
+            da = this.dataLocale(lunedi);
+            a = this.dataLocale(domenica);
+        } else if (tipo === 'month') {
+            da = this.dataLocale(new Date(oggi.getFullYear(), oggi.getMonth(), 1));
+            a = this.dataLocale(new Date(oggi.getFullYear(), oggi.getMonth() + 1, 0));
         }
+
+        document.getElementById('order-date-from').value = da;
+        document.getElementById('order-date-to').value = a;
+        this.applyOrderFilters();
     },
 
     applyOrderFilters() {
-        const customerFilter = document.getElementById('order-customer-filter').value.toLowerCase().trim();
-        const dateFilter = document.getElementById('order-date-filter').value;
-        const monthFilter = document.getElementById('order-month-filter').value;
-        const yearFilter = document.getElementById('order-year-filter').value;
-        const today = new Date().toISOString().split('T')[0];
+        const stato = this.currentOrderFilter || 'active';
+        const cliente = (document.getElementById('order-customer-filter').value || '').toLowerCase().trim();
+        let da = document.getElementById('order-date-from').value;
+        let a = document.getElementById('order-date-to').value;
+
+        // Se le date sono invertite, le scambia
+        if (da && a && da > a) {
+            [da, a] = [a, da];
+        }
 
         let orders = OrdersModule.getAllOrders('delivery_with_order_number');
 
-        // Filtra per cliente (nome o cognome)
-        if (customerFilter) {
+        // 1. Stato
+        if (stato === 'active') {
+            orders = orders.filter(o => o.status !== 'delivered');
+        } else if (stato !== 'all') {
+            orders = orders.filter(o => o.status === stato);
+        }
+
+        // 2. Cliente (nome o cognome)
+        if (cliente) {
             orders = orders.filter(o => {
                 const customer = CustomersModule.getCustomerById(o.customerId);
                 if (!customer) return false;
-
                 const fullName = `${customer.firstName || ''} ${customer.lastName || ''}`.toLowerCase();
-                return fullName.includes(customerFilter);
+                return fullName.includes(cliente);
             });
         }
 
-        // Filtra per data specifica
-        if (dateFilter) {
-            orders = orders.filter(o => o.deliveryDate === dateFilter);
+        // 3. Periodo di consegna
+        if (da) {
+            orders = orders.filter(o => o.deliveryDate && o.deliveryDate >= da);
         }
-        // Filtra per mese (formato YYYY-MM)
-        else if (monthFilter) {
-            orders = orders.filter(o => o.deliveryDate && o.deliveryDate.startsWith(monthFilter));
-        }
-        // Filtra per anno
-        else if (yearFilter) {
-            orders = orders.filter(o => o.deliveryDate && o.deliveryDate.startsWith(yearFilter));
-        }
-        // Nessun filtro data = mostra solo ordini futuri (non consegnati)
-        else if (!customerFilter && this.currentOrderFilter !== 'delivered') {
-            orders = orders.filter(o => o.status !== 'delivered');
-        }
-
-        // Applica anche filtro stato se attivo
-        if (this.currentOrderFilter && this.currentOrderFilter !== 'all') {
-            orders = orders.filter(o => o.status === this.currentOrderFilter);
+        if (a) {
+            orders = orders.filter(o => o.deliveryDate && o.deliveryDate <= a);
         }
 
         this.displayOrders(orders);
         this.updateFilterButtons();
+        this.updateOrdersFilterSummary(orders.length, stato, cliente, da, a);
+    },
+
+    // Riga di riepilogo sotto i filtri: dice sempre cosa si sta guardando
+    updateOrdersFilterSummary(totale, stato, cliente, da, a) {
+        const el = document.getElementById('orders-filter-summary');
+        if (!el) return;
+
+        const nomiStato = {
+            active: 'Da fare',
+            pending: 'In attesa',
+            in_preparation: 'In preparazione',
+            ready: 'Pronti',
+            delivered: 'Consegnati',
+            all: 'Tutti'
+        };
+
+        const parti = [`${totale} ${totale === 1 ? 'ordine' : 'ordini'}`, `Stato: ${nomiStato[stato] || stato}`];
+        if (cliente) parti.push(`Cliente: ${cliente}`);
+        if (da && a) parti.push(`Consegna dal ${Utils.formatDate(da)} al ${Utils.formatDate(a)}`);
+        else if (da) parti.push(`Consegna dal ${Utils.formatDate(da)}`);
+        else if (a) parti.push(`Consegna fino al ${Utils.formatDate(a)}`);
+
+        el.textContent = parti.join(' · ');
     },
 
     clearOrderFilters() {
         document.getElementById('order-customer-filter').value = '';
-        document.getElementById('order-date-filter').value = '';
-        document.getElementById('order-month-filter').value = '';
-        document.getElementById('order-year-filter').value = '';
-        this.currentOrderFilter = null;
-        this.loadOrders();
+        document.getElementById('order-date-from').value = '';
+        document.getElementById('order-date-to').value = '';
+        this.currentOrderFilter = 'active';
+        this.applyOrderFilters();
     },
 
+    // Mantenuta per compatibilità: mostra tutti gli ordini senza altri filtri
     showAllOrders() {
-        // Rimuovi tutti i filtri
-        document.getElementById('order-date-filter').value = '';
-        document.getElementById('order-month-filter').value = '';
-        document.getElementById('order-year-filter').value = '';
-        this.currentOrderFilter = null;
-
-        // Mostra tutti gli ordini
-        this.displayOrders(OrdersModule.getAllOrders('delivery_with_order_number')); // ← CAMBIA 'recent'
-        this.updateFilterButtons();
-
-        Utils.showToast("📋 Tutti gli ordini visualizzati", "info");
-    },
-
-    populateYearFilter() {
-        const select = document.getElementById('order-year-filter');
-        const orders = OrdersModule.getAllOrders('recent');
-
-        const years = [...new Set(orders.map(o => o.deliveryDate?.substring(0, 4)).filter(y => y))].sort().reverse();
-
-        select.innerHTML = '<option value="">Tutti gli anni</option>' +
-            years.map(y => `<option value="${y}">${y}</option>`).join('');
+        document.getElementById('order-customer-filter').value = '';
+        document.getElementById('order-date-from').value = '';
+        document.getElementById('order-date-to').value = '';
+        this.currentOrderFilter = 'all';
+        this.applyOrderFilters();
     },
 
     updateFilterButtons() {
-        const filters = ['all', 'pending', 'in_preparation', 'ready', 'delivered'];
+        const filters = ['active', 'pending', 'in_preparation', 'ready', 'delivered', 'all'];
+        const attivo = this.currentOrderFilter || 'active';
 
         filters.forEach(filter => {
             const btn = document.getElementById(`filter-${filter}`);
             if (!btn) return;
 
-            // Rimuovi evidenziazione da tutti
             btn.classList.remove('ring-4', 'ring-blue-500', 'ring-offset-2');
 
-            // Aggiungi evidenziazione al filtro attivo
-            if ((filter === 'all' && !this.currentOrderFilter) ||
-                this.currentOrderFilter === filter) {
+            if (attivo === filter) {
                 btn.classList.add('ring-4', 'ring-blue-500', 'ring-offset-2');
             }
         });
