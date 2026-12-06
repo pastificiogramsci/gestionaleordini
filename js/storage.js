@@ -862,7 +862,7 @@ const Storage = {
 
         // Conta negli ordini in memoria
         if (window.OrdersModule && Array.isArray(window.OrdersModule.orders)) {
-            count = window.OrdersModule.orders.filter(o => o.deliveryDate === deliveryDate).length;
+            count = window.OrdersModule.lista().filter(o => o.deliveryDate === deliveryDate).length;
         }
 
         console.log(`📊 Ordini esistenti per ${deliveryDate}: ${count}`);
@@ -954,7 +954,7 @@ const Storage = {
         const ordersOnDate = [];
 
         if (window.OrdersModule && Array.isArray(window.OrdersModule.orders)) {
-            ordersOnDate.push(...window.OrdersModule.orders.filter(o => o.deliveryDate === deliveryDate));
+            ordersOnDate.push(...window.OrdersModule.lista().filter(o => o.deliveryDate === deliveryDate));
         }
 
         const existingNumbers = ordersOnDate

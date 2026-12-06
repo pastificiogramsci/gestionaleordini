@@ -1974,7 +1974,7 @@ const App = {
         const monthFilter = document.getElementById('mod-month-filter').value;
         const yearFilter = document.getElementById('mod-year-filter').value;
 
-        let orders = OrdersModule.orders.filter(o => o.modifications);
+        let orders = OrdersModule.lista().filter(o => o.modifications);
 
         if (monthFilter) {
             document.getElementById('mod-date-filter').value = '';
@@ -3362,7 +3362,15 @@ const App = {
             return;
         }
 
-        OrdersModule.orders = [];
+        // Li segna tutti come eliminati (non li toglie davvero, così l'altro dispositivo li nasconde)
+        const adesso = new Date().toISOString();
+        OrdersModule.orders.forEach(o => {
+            if (!o.deleted) {
+                o.deleted = true;
+                o.deletedAt = adesso;
+                o.updatedAt = adesso;
+            }
+        });
         await OrdersModule.saveOrders();
 
         this.loadOrders();
