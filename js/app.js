@@ -864,7 +864,8 @@ const App = {
     },
 
     displayFidelityCard(customer, fidelity) {
-        const availableRewards = Math.floor(fidelity.stamps / CONFIG.FIDELITY.STAMPS_FOR_REWARD);
+        // I bollini in fidelity.stamps sono già quelli "attuali" (sotto i 10): i premi si contano a parte
+        const availableRewards = FidelityModule.getAvailableRewards(fidelity.customerId).length;
         const currentStamps = fidelity.stamps % CONFIG.FIDELITY.STAMPS_FOR_REWARD;
 
         const cardHTML = `
@@ -924,23 +925,8 @@ const App = {
             return;
         }
 
-        const updatedFidelity = FidelityModule.addStamps(this.currentFidelityCustomer, qty);
-
-        // ← AGGIUNGI QUI IL CODICE WHATSAPP
-        const customer = CustomersModule.getCustomerById(this.currentFidelityCustomer);
-        if (customer && customer.phone) {
-            const phone = WhatsAppModule.formatPhone(customer.phone);
-            const message = `Ciao ${customer.firstName}! ⭐
-
-    Hai ricevuto ${qty} bollini!
-
-    Totale bollini: ${updatedFidelity.stamps}
-    Prossimo premio tra: ${10 - updatedFidelity.stamps} bollini
-
-    Continua così! 🎉`;
-
-            WhatsAppModule.openWhatsApp(phone, message);
-        }
+        // L'avviso WhatsApp lo propone già addStamps (un solo riquadro)
+        FidelityModule.addStamps(this.currentFidelityCustomer, qty);
 
         this.closeModal('custom-stamps-modal');
         this.openFidelityDetail(this.currentFidelityCustomer);
@@ -3338,7 +3324,22 @@ const App = {
             if (order && order.customerId) {
                 this.updateCustomerStats(order.customerId);
             }
+
+            // Avvisa il cliente su WhatsApp (non per ordini già consegnati)
+            if (order && order.status !== 'delivered') {
+                const customer = CustomersModule.getCustomerById(order.customerId);
+                if (customer && customer.phone) {
+                    WhatsAppModule.chiediInvio(
+                        '🗑️ Ordine cancellato!\n\nAvvisare il cliente su WhatsApp?',
+                        () => WhatsAppModule.sendOrderCancelled(order)
+                    );
+                }
+            }
+
+            return true;
         }
+
+        return false;
     },
 
     markOrderAsReady(orderId) {
@@ -3577,7 +3578,7 @@ const App = {
                     class="flex-1 bg-blue-600 text-white px-4 py-3 rounded-lg hover:bg-blue-700 font-bold">
                     ✏️ Modifica
                 </button>
-                <button onclick="if(confirm('Eliminare questo ordine?')) { app.deleteOrder('${order.id}'); app.closeModal('order-details-modal'); }" 
+                <button onclick="if(app.deleteOrder('${order.id}')) { app.closeModal('order-details-modal'); }" 
                     class="bg-red-600 text-white px-4 py-3 rounded-lg hover:bg-red-700 font-bold">
                     🗑️
                 </button>
