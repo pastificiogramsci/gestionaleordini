@@ -228,24 +228,8 @@ const OrdersModule = {
             if (!hasCouponCampaign) {
                 const stampsToAdd = Math.floor(order.totalAmount / 20);
                 if (stampsToAdd > 0) {
+                    // L'avviso WhatsApp dei bollini lo propone già addStamps
                     FidelityModule.addStamps(order.customerId, stampsToAdd, order.id);
-
-                    // Messaggio bollini OPZIONALE (dopo 2 secondi dal messaggio consegna)
-                    setTimeout(() => {
-                        if (confirm("Mandare notifica bollini fidelity su WhatsApp?")) {
-                            const customer = CustomersModule.getCustomerById(order.customerId);
-                            const fidelity = FidelityModule.getFidelityCustomer(order.customerId);
-                            if (customer && fidelity) {
-                                WhatsAppModule.sendStampsNotification(
-                                    customer,
-                                    stampsToAdd,
-                                    fidelity.stamps,
-                                    10 - (fidelity.stamps % 10),
-                                    Math.floor(fidelity.stamps / 10) - fidelity.rewardsUsed
-                                );
-                            }
-                        }
-                    }, 2000);
                 }
             } else {
                 console.log('🎫 Coupon attivo - bollini non assegnati');
@@ -268,26 +252,31 @@ const OrdersModule = {
                     couponAssigned = true;
                     console.log('🎫 Coupon assegnato automaticamente');
 
-                    // Messaggio coupon OPZIONALE (dopo 4 secondi)
-                    setTimeout(() => {
-                        if (confirm("Mandare card coupon su WhatsApp?")) {
-                            const coupon = customer.coupons?.find(c => c.campaignId === activeCampaign.id);
-                            if (coupon) {
-                                WhatsAppModule.sendCouponMessage(customer, coupon);
+                    // Messaggio coupon (riquadro con pulsante da toccare)
+                    if (customer && customer.phone) {
+                        WhatsAppModule.chiediInvio(
+                            '🎫 Coupon assegnato!\n\nMandare la card coupon al cliente su WhatsApp?',
+                            () => {
+                                const coupon = customer.coupons?.find(c => c.campaignId === activeCampaign.id);
+                                if (coupon) {
+                                    WhatsAppModule.sendCouponMessage(customer, coupon);
+                                }
                             }
-                        }
-                    }, 4000);
+                        );
+                    }
                 }
             }
         }
 
-        // Messaggio consegna SEMPRE (con link recensione Google)
+        // Messaggio consegna (con link recensione Google): riquadro con pulsante da toccare
         if (newStatus === this.ORDER_STATUS.DELIVERED && WhatsAppModule) {
-            setTimeout(() => {
-                if (confirm("Mandare conferma consegna su WhatsApp?")) {
-                    WhatsAppModule.sendDeliveryNotification(order, couponAssigned);
-                }
-            }, 500);
+            const clienteConsegna = CustomersModule.getCustomerById(order.customerId);
+            if (clienteConsegna && clienteConsegna.phone) {
+                WhatsAppModule.chiediInvio(
+                    '📦 Ordine consegnato!\n\nMandare la conferma di consegna al cliente su WhatsApp?',
+                    () => WhatsAppModule.sendDeliveryNotification(order, couponAssigned)
+                );
+            }
         }
 
         const statusNames = {

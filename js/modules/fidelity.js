@@ -116,22 +116,21 @@ const FidelityModule = {
             Utils.showToast(`✅ +${stampsToAdd} bollini!`, "success");
         }
 
-        // ✅ NUOVO: Invia notifica WhatsApp automatica
+        // Propone l'avviso WhatsApp (un solo riquadro, con il pulsante da toccare)
         if (sendWhatsApp && window.WhatsAppModule) {
             const customer = window.CustomersModule?.getCustomerById(customerId);
             if (customer && customer.phone) {
-                // Chiedi conferma
-                setTimeout(() => {
-                    if (confirm(`📱 Inviare notifica bollini a ${customer.firstName || customer.lastName}?`)) {
-                        window.WhatsAppModule.sendStampsNotification(
-                            customer,
-                            stampsToAdd,
-                            fidelity.stamps,
-                            stampsNeeded,
-                            availableRewards
-                        );
-                    }
-                }, 500);
+                const bolliniOra = fidelity.stamps;
+                window.WhatsAppModule.chiediInvio(
+                    `⭐ Bollini aggiunti: +${stampsToAdd}\n\nAvvisare il cliente su WhatsApp?`,
+                    () => window.WhatsAppModule.sendStampsNotification(
+                        customer,
+                        stampsToAdd,
+                        bolliniOra,
+                        stampsNeeded,
+                        availableRewards
+                    )
+                );
             }
         }
 

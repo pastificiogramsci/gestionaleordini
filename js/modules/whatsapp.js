@@ -156,6 +156,37 @@ _Pastificio Gramsci_`;
         this.openWhatsApp(phone, message);
     },
 
+    // Messaggio "ordine cancellato"
+    sendOrderCancelled(order) {
+        const customer = CustomersModule.getCustomerById(order.customerId);
+        if (!customer) return;
+
+        const phone = this.formatPhone(customer.phone);
+        if (!phone) {
+            Utils.showToast("❌ Cliente senza numero di telefono", "error");
+            return;
+        }
+
+        const displayName = this.getDisplayName(customer);
+        const dataRitiro = order.deliveryDate
+            ? `\n📅 Era previsto per: ${Utils.formatDate(order.deliveryDate)}${order.deliveryTime ? ' ' + order.deliveryTime : ''}`
+            : '';
+
+        const message = `❌ *ORDINE CANCELLATO* ❌
+
+📦 *#${order.orderNumber || ''}*
+
+Ciao ${displayName}!
+
+Ti confermiamo che il tuo ordine è stato cancellato.${dataRitiro}
+
+Per qualsiasi informazione siamo a tua disposizione. 😊
+
+_Pastificio Gramsci_`;
+
+        this.openWhatsApp(phone, message);
+    },
+
     // Messaggio "premio riscosso"
     sendRewardRedeemedMessage(customer, reward, remaining = 0) {
         const phone = this.formatPhone(customer.phone);
@@ -363,10 +394,23 @@ _Pastificio Gramsci_`;
 
     // Mostra un unico riquadro con il pulsante "Invia su WhatsApp".
     // Il tocco sul pulsante apre WhatsApp subito (il telefono lo consente solo dopo un tocco).
+    codaInvii: [],
+
+    // Passa al riquadro successivo (se ce ne sono altri in attesa)
+    prossimoInvio() {
+        const prossimo = this.codaInvii.shift();
+        if (prossimo) {
+            setTimeout(() => this.chiediInvio(prossimo.titolo, prossimo.azione), 300);
+        }
+    },
+
     chiediInvio(titolo, azione) {
         try {
-            const vecchio = document.getElementById('wa-invio-overlay');
-            if (vecchio) vecchio.remove();
+            // Se c'è già un riquadro aperto, questo aspetta il suo turno
+            if (document.getElementById('wa-invio-overlay')) {
+                this.codaInvii.push({ titolo, azione });
+                return;
+            }
 
             const overlay = document.createElement('div');
             overlay.id = 'wa-invio-overlay';
@@ -394,8 +438,12 @@ _Pastificio Gramsci_`;
             si.onclick = () => {
                 overlay.remove();
                 try { azione(); } catch (e) { console.error('❌ Errore invio WhatsApp:', e); }
+                this.prossimoInvio();
             };
-            no.onclick = () => overlay.remove();
+            no.onclick = () => {
+                overlay.remove();
+                this.prossimoInvio();
+            };
 
             box.appendChild(testo);
             box.appendChild(si);
