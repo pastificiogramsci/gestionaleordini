@@ -175,9 +175,9 @@ const Storage = {
         try {
             if (!silent) console.log("🔄 Sync Dropbox...");
 
-            const customers = CustomersModule.getAllCustomers();
-            const products = ProductsModule.getAllProducts();
-            const orders = OrdersModule.getAllOrders('recent');
+            const customers = CustomersModule.customers;
+            const products = ProductsModule.products;
+            const orders = OrdersModule.orders;
             const fidelity = FidelityModule.fidelityCustomers;
             const campaigns = CouponsModule.campaigns;
 
@@ -245,7 +245,7 @@ const Storage = {
         }
     },
 
-    async saveDropbox(key, data) {
+    async saveDropbox(key, data, tentativo = 0) {
         if (!this.dropboxClient) return;
 
         try {
@@ -264,9 +264,11 @@ const Storage = {
 
             // 2. Controlla se ci sono conflitti prima di salvare
             let dataToSave = data;
+            let revAttuale = null;
 
             try {
                 const existingData = await this.loadDropbox(key);
+                revAttuale = existingData?.rev || null;
 
                 if (existingData && existingData.metadata) {
                     const remoteTime = new Date(existingData.metadata.lastModified);
@@ -281,7 +283,7 @@ const Storage = {
                     });
 
                     // Se i dati remoti sono più recenti dell'ultimo nostro salvataggio locale
-                    if (remoteTime > localSaveTime) {
+                    if (remoteTime >= localSaveTime) {
                         console.warn(`🔀 CONFLITTO RILEVATO su ${key}!`);
                         console.log('   Dati remoti più recenti, eseguo merge...');
 
@@ -300,6 +302,15 @@ const Storage = {
                 // File non esiste ancora o errore di lettura - ok, salva normalmente
                 if (loadError.status !== 409) {
                     console.log('ℹ️ Impossibile controllare conflitti, salvo comunque');
+                }
+            }
+
+            // 2b. Dopo un merge, aggiorna anche la lista in memoria e il salvataggio locale
+            if (dataToSave !== data && Array.isArray(data) && Array.isArray(dataToSave)) {
+                data.splice(0, data.length, ...dataToSave);
+                const nome = Object.entries(CONFIG.DROPBOX_PATHS).find(([, v]) => v === key)?.[0];
+                if (nome && CONFIG.STORAGE_KEYS[nome]) {
+                    this.saveLocal(CONFIG.STORAGE_KEYS[nome], data);
                 }
             }
 
@@ -324,7 +335,7 @@ const Storage = {
             await this.dropboxClient.filesUpload({
                 path: path,
                 contents: content,
-                mode: 'overwrite',
+                mode: revAttuale ? { '.tag': 'update', update: revAttuale } : 'overwrite',
                 autorename: false
             });
 
@@ -337,6 +348,11 @@ const Storage = {
         } catch (error) {
             console.error(`❌ Errore salvataggio Dropbox ${key}:`, error);
 
+            // Un altro dispositivo ha salvato nel frattempo: rileggi, fai il merge e riprova
+            if (error.status === 409 && tentativo < 4) {
+                await this.delay(150 + Math.random() * 450);
+                return await this.saveDropbox(key, data, tentativo + 1);
+            }
             // Retry con token refresh se necessario
             if (error.status === 401 && this.dropboxRefreshToken) {
                 const newToken = await this.refreshAccessToken();
@@ -482,13 +498,15 @@ const Storage = {
                             // Ritorna oggetto con data E metadata
                             resolve({
                                 data: decrypted,
-                                metadata: parsedData.metadata || null
+                                metadata: parsedData.metadata || null,
+                                rev: response.result.rev
                             });
                         } else {
                             // Vecchio formato senza metadata
                             resolve({
                                 data: parsedData,
-                                metadata: null
+                                metadata: null,
+                                rev: response.result.rev
                             });
                         }
                     } catch (e) {
