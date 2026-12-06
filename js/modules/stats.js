@@ -133,7 +133,7 @@ const StatsModule = {
         const dayEnd = new Date(dayStart);
         dayEnd.setDate(dayEnd.getDate() + 1);
         
-        const orders = OrdersModule.orders.filter(o => {
+        const orders = OrdersModule.lista().filter(o => {
             const orderDate = new Date(o.createdAt);
             return orderDate >= dayStart && orderDate < dayEnd;
         });
@@ -156,7 +156,7 @@ const StatsModule = {
         const weekEnd = new Date(weekStart);
         weekEnd.setDate(weekEnd.getDate() + 7);
         
-        const orders = OrdersModule.orders.filter(o => {
+        const orders = OrdersModule.lista().filter(o => {
             const orderDate = new Date(o.createdAt);
             return orderDate >= weekStart && orderDate < weekEnd;
         });
@@ -177,7 +177,7 @@ const StatsModule = {
         const monthStart = new Date(year, month, 1);
         const monthEnd = new Date(year, month + 1, 1);
         
-        const orders = OrdersModule.orders.filter(o => {
+        const orders = OrdersModule.lista().filter(o => {
             const orderDate = new Date(o.createdAt);
             return orderDate >= monthStart && orderDate < monthEnd;
         });
@@ -201,7 +201,7 @@ const StatsModule = {
         const productSales = {};
         
         // Conta vendite per prodotto
-        OrdersModule.orders.forEach(order => {
+        OrdersModule.lista().forEach(order => {
             if (order.status === OrdersModule.ORDER_STATUS.DELIVERED) {
                 order.items.forEach(item => {
                     if (!productSales[item.productId]) {
@@ -249,7 +249,7 @@ const StatsModule = {
         previousStart.setDate(previousStart.getDate() - days);
         
         // Periodo corrente
-        const currentOrders = OrdersModule.orders.filter(o => {
+        const currentOrders = OrdersModule.lista().filter(o => {
             const date = new Date(o.createdAt);
             return date >= periodStart && date <= now;
         });
@@ -257,7 +257,7 @@ const StatsModule = {
         const currentRevenue = currentOrders.reduce((sum, o) => sum + o.totalAmount, 0);
         
         // Periodo precedente
-        const previousOrders = OrdersModule.orders.filter(o => {
+        const previousOrders = OrdersModule.lista().filter(o => {
             const date = new Date(o.createdAt);
             return date >= previousStart && date < periodStart;
         });
