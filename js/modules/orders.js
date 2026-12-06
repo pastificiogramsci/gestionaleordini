@@ -141,7 +141,8 @@ const OrdersModule = {
                 const oldItem = order.items.find(i => i.productId === newItem.productId);
                 return {
                     ...newItem,
-                    prepared: oldItem ? oldItem.prepared : false
+                    prepared: oldItem ? oldItem.prepared : false,
+                    preparedAt: oldItem ? oldItem.preparedAt : undefined
                 };
             });
 
@@ -458,11 +459,20 @@ const OrdersModule = {
         });
     },
 
+    // Segna un prodotto come preparato / non preparato, annotando quando è successo.
+    // Serve a far capire agli altri dispositivi quale modifica è la più recente.
+    impostaPreparato(order, item, valore) {
+        const adesso = new Date().toISOString();
+        item.prepared = valore;
+        item.preparedAt = adesso;
+        order.updatedAt = adesso;
+    },
+
     markItemPrepared(orderId, itemIndex) {
         const order = this.getOrderById(orderId);
         if (!order) return;
 
-        order.items[itemIndex].prepared = true;
+        this.impostaPreparato(order, order.items[itemIndex], true);
 
         // Controlla se tutti preparati
         const allPrepared = order.items.every(item => item.prepared);
@@ -478,7 +488,7 @@ const OrdersModule = {
         const order = this.getOrderById(orderId);
         if (!order || !order.items[itemIndex]) return false;
 
-        order.items[itemIndex].prepared = false;
+        this.impostaPreparato(order, order.items[itemIndex], false);
         this.saveOrders();
         console.log(`🔄 Item ${itemIndex} dell'ordine ${orderId} - preparazione annullata`);
         return true;
@@ -493,7 +503,7 @@ const OrdersModule = {
         orders.forEach(order => {
             order.items.forEach(item => {
                 if (item.productId === productId) {
-                    item.prepared = true;
+                    this.impostaPreparato(order, item, true);
                     marked++;
                 }
             });
