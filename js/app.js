@@ -3156,11 +3156,11 @@ const App = {
 
                 // ✅ CHIEDI NOTIFICA WHATSAPP MODIFICA
                 if (result && WhatsAppModule && this.originalOrder) {
-                    setTimeout(() => {
-                        if (confirm("💬 Inviare notifica modifica ordine su WhatsApp?")) {
-                            WhatsAppModule.sendOrderModification(result, this.originalOrder);
-                        }
-                    }, 500);
+                    const ordinePrima = this.originalOrder;
+                    WhatsAppModule.chiediInvio(
+                        '✏️ Ordine modificato!\n\nAvvisare il cliente su WhatsApp?',
+                        () => WhatsAppModule.sendOrderModification(result, ordinePrima)
+                    );
                 }
 
                 this.editingOrderId = null;
@@ -3170,8 +3170,11 @@ const App = {
                 // ✅ NUOVO ORDINE
                 const newOrder = await OrdersModule.createOrder(orderData);
 
-                if (newOrder && confirm("💬 Mandare conferma ordine su WhatsApp?")) {
-                    WhatsAppModule.sendOrderConfirmation(newOrder);
+                if (newOrder) {
+                    WhatsAppModule.chiediInvio(
+                        '✅ Ordine salvato!\n\nMandare la conferma al cliente su WhatsApp?',
+                        () => WhatsAppModule.sendOrderConfirmation(newOrder)
+                    );
                 }
             }
 
