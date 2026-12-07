@@ -4893,19 +4893,50 @@ const App = {
     },
 
     async syncWithDropbox() {
+        if (this._syncInCorso) return;
+
+        if (!Storage.dropboxClient) {
+            Storage.statoSync('locale');
+            Utils.showToast("📴 Dropbox non collegato: i dati sono solo su questo dispositivo", "error");
+            return;
+        }
+        if (navigator.onLine === false) {
+            Storage.statoSync('offline');
+            Utils.showToast("❌ Senza internet: non sincronizzato", "error");
+            return;
+        }
+
+        this._syncInCorso = true;
         Utils.showToast("🔄 Sincronizzazione in corso...", "info");
+        Storage.statoSync('lavoro');
 
         try {
-            // Ricarica tutti i dati da Dropbox
-            await this.initModules();
+            // 1. Invia i dati di questo dispositivo (unendoli a quelli già su Dropbox)
+            await Storage.syncAllToDropbox(false);
+            if (Storage.ultimoStatoSync === 'errore' || Storage.ultimoStatoSync === 'offline') {
+                Utils.showToast("❌ Sincronizzazione NON riuscita: i dati sono solo su questo dispositivo", "error");
+                return;
+            }
 
-            // Ricarica UI
+            // 2. Rileggi tutto da Dropbox (le novità degli altri dispositivi)
+            Storage.ultimaRev = {};
+            await Storage.aggiornaDaDropbox();
+            if (Storage.ultimoAggiornamentoOk === false) {
+                Storage.statoSync(navigator.onLine === false ? 'offline' : 'errore');
+                Utils.showToast("❌ Sincronizzazione NON riuscita: Dropbox non risponde", "error");
+                return;
+            }
+
+            // 3. Ridisegna la schermata e conferma
             this.loadTabContent(this.currentTab);
-
+            Storage.statoSync('ok');
             Utils.showToast("✅ Sincronizzazione completata!", "success");
         } catch (error) {
             console.error("Errore sincronizzazione:", error);
-            Utils.showToast("❌ Errore sincronizzazione", "error");
+            Storage.statoSync(navigator.onLine === false ? 'offline' : 'errore');
+            Utils.showToast("❌ Sincronizzazione NON riuscita", "error");
+        } finally {
+            this._syncInCorso = false;
         }
     },
 
