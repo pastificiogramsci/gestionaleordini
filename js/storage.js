@@ -423,7 +423,8 @@ const Storage = {
             PRODUCTS: () => (typeof ProductsModule !== 'undefined' ? ProductsModule.products : null),
             ORDERS: () => (typeof OrdersModule !== 'undefined' ? OrdersModule.orders : null),
             FIDELITY: () => (typeof FidelityModule !== 'undefined' ? FidelityModule.fidelityCustomers : null),
-            CAMPAIGNS: () => (typeof CouponsModule !== 'undefined' ? CouponsModule.campaigns : null)
+            CAMPAIGNS: () => (typeof CouponsModule !== 'undefined' ? CouponsModule.campaigns : null),
+            SETTINGS: () => (typeof SettingsModule !== 'undefined' ? SettingsModule.items : null)
         };
 
         const firma = (lista) => JSON.stringify(
