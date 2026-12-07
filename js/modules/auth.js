@@ -16,16 +16,46 @@ const AuthManager = {
         return false;
     },
 
-    login(password, remember = false) {
-        // Password fissa (puoi cambiarla)
-        const correctPassword = '22gennaio92Nadia!'; // ← CAMBIA QUESTA
+    // La password non è più scritta nel codice: qui c'è solo la sua "impronta" (non si può leggere al contrario).
+    // Per cambiare password in futuro basta rigenerare questi due valori.
+    PASSWORD_SALT: 'd092012aad0f9bfd927b79a91e4953d0',
+    PASSWORD_HASH: 'e37aa02dab90e49c8873f3e7c0fd904625db01fd74de7a37d5ddc7d60463db57',
+    PASSWORD_ITERAZIONI: 50000,
 
-        if (password === correctPassword) {
+    impronta(password) {
+        return CryptoJS.PBKDF2(password, this.PASSWORD_SALT, {
+            keySize: 8,
+            iterations: this.PASSWORD_ITERAZIONI,
+            hasher: CryptoJS.algo.SHA256
+        }).toString();
+    },
+
+    // Dopo troppi tentativi sbagliati si aspetta un minuto
+    tentativiSbagliati() {
+        try { return JSON.parse(localStorage.getItem('loginTentativi') || '{"n":0,"fino":0}'); }
+        catch (e) { return { n: 0, fino: 0 }; }
+    },
+
+    secondiDiAttesa() {
+        const t = this.tentativiSbagliati();
+        return t.fino > Date.now() ? Math.ceil((t.fino - Date.now()) / 1000) : 0;
+    },
+
+    login(password, remember = false) {
+        if (this.secondiDiAttesa() > 0) return false;
+
+        if (this.impronta(password) === this.PASSWORD_HASH) {
+            localStorage.removeItem('loginTentativi');
             this.password = password;
             this.isAuthenticated = true;
             this.saveSession(remember);
             return true;
         }
+
+        const t = this.tentativiSbagliati();
+        t.n = (t.n || 0) + 1;
+        if (t.n >= 5) { t.fino = Date.now() + 60 * 1000; t.n = 0; }
+        localStorage.setItem('loginTentativi', JSON.stringify(t));
         return false;
     },
 
