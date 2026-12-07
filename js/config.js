@@ -33,7 +33,8 @@ const CONFIG = {
         CUSTOMERS: "/clienti.json",
         PRODUCTS: "/prodotti.json",
         FIDELITY: "/fidelity.json",
-        CAMPAIGNS: "/campagne.json"
+        CAMPAIGNS: "/campagne.json",
+        SETTINGS: "/impostazioni.json"
     },
 
     // LocalStorage Keys
@@ -43,6 +44,7 @@ const CONFIG = {
         PRODUCTS: "products",
         FIDELITY: "fidelityCustomers",
         CAMPAIGNS: "campaigns",
+        SETTINGS: "impostazioni",
         DROPBOX_TOKEN: "dropboxAccessToken"
     },
 
