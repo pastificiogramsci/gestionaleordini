@@ -1,5 +1,14 @@
 const WhatsAppModule = {
 
+    // "ore 10:30" se c'è l'ora, altrimenti "mattina" / "pomeriggio" (con conPrefisso: "ore ..." oppure "in mattinata" ecc.)
+    oraTesto(o, conPrefisso = false) {
+        if (!o) return '';
+        if (o.deliveryTime) return conPrefisso ? `ore ${o.deliveryTime}` : o.deliveryTime;
+        if (o.deliveryPeriod === 'mattina') return conPrefisso ? 'in mattinata' : '(mattina)';
+        if (o.deliveryPeriod === 'pomeriggio') return conPrefisso ? 'nel pomeriggio' : '(pomeriggio)';
+        return '';
+    },
+
     // ✅ NUOVA FUNZIONE: Gestisce nome/cognome vuoti
     getDisplayName(customer) {
         const firstName = (customer.firstName || '').trim();
@@ -125,7 +134,7 @@ Ciao ${displayName}!
 
 ${itemsList}
 
-📅 *Ritiro:* ${Utils.formatDate(order.deliveryDate)} ${order.deliveryTime || ''}
+📅 *Ritiro:* ${Utils.formatDate(order.deliveryDate)} ${this.oraTesto(order)}
 
 Grazie per averci scelto! 😊
 
@@ -147,7 +156,7 @@ _Pastificio Gramsci_`;
 
         const displayName = this.getDisplayName(customer);
         const dataRitiro = order.deliveryDate
-            ? `\n📅 Era previsto per: ${Utils.formatDate(order.deliveryDate)}${order.deliveryTime ? ' ' + order.deliveryTime : ''}`
+            ? `\n📅 Era previsto per: ${Utils.formatDate(order.deliveryDate)}${this.oraTesto(order) ? ' ' + this.oraTesto(order) : ''}`
             : '';
 
         const message = `❌ *ORDINE CANCELLATO* ❌
@@ -212,7 +221,7 @@ _Pastificio Gramsci_`;
 
         const customerName = this.getDisplayName(customer);
         const formattedDate = Utils.formatDate(order.deliveryDate);
-        const formattedTime = order.deliveryTime || '';
+        const formattedTime = this.oraTesto(order, true);
 
         let message = `🔔 MODIFICA ORDINE #${order.orderNumber}\n\n`;
         message += `Ciao ${customerName},\nabbiamo modificato il tuo ordine:\n\n`;
@@ -221,13 +230,13 @@ _Pastificio Gramsci_`;
         if (oldOrder && oldOrder.deliveryDate !== order.deliveryDate) {
             const oldFormattedDate = Utils.formatDate(oldOrder.deliveryDate);
             message += `📅 Nuova data consegna: ${formattedDate}`;
-            if (formattedTime) message += ` ore ${formattedTime}`;
+            if (formattedTime) message += ` ${formattedTime}`;
             message += `\n(prima era: ${oldFormattedDate}`;
-            if (oldOrder.deliveryTime) message += ` ore ${oldOrder.deliveryTime}`;
+            if (this.oraTesto(oldOrder, true)) message += ` ${this.oraTesto(oldOrder, true)}`;
             message += `)\n\n`;
         } else {
             message += `📅 Data consegna: ${formattedDate}`;
-            if (formattedTime) message += ` ore ${formattedTime}`;
+            if (formattedTime) message += ` ${formattedTime}`;
             message += `\n\n`;
         }
 
