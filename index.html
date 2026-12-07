@@ -13,7 +13,6 @@
     <!-- Librerie Esterne -->
     <script src="https://unpkg.com/dropbox@10.34.0/dist/Dropbox-sdk.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
 
     <style>
@@ -1548,6 +1547,7 @@
             <div class="bg-gradient-to-r from-purple-500 to-pink-500 text-white p-6 rounded-lg shadow-lg mb-4">
                 <h2 class="text-2xl font-bold">🎁 Gestione Clienti Fidelity</h2>
             </div>
+            <p id="avviso-sospensione" class="hidden bg-red-100 text-red-800 font-bold rounded-lg p-3 mb-4"></p>
 
             <!-- Bottoni Azioni -->
             <div class="flex flex-col md:flex-row gap-3 mb-4">
@@ -1630,11 +1630,11 @@
                 <div class="grid grid-cols-2 gap-2 mb-4">
                     <button onclick="app.showFidelityCard()"
                         class="bg-purple-600 text-white py-3 rounded-lg hover:bg-purple-700 font-bold">
-                        🎁 Mostra Tessera
+                        🎁 Mostra Bollini
                     </button>
                     <button onclick="app.resendFidelityCard()"
                         class="bg-green-600 text-white py-3 rounded-lg hover:bg-green-700 font-bold">
-                        💬 Reinvia su WhatsApp
+                        💬 Reinvia benvenuto
                     </button>
                 </div>
 
@@ -1792,6 +1792,28 @@
                 <h2 class="text-2xl font-bold">⚙️ Impostazioni</h2>
             </div>
 
+            <!-- Fidelity e Coupon -->
+            <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                <h3 class="text-xl font-bold mb-2">🎁 Fidelity e Coupon</h3>
+                <p class="text-sm text-gray-600 mb-4">Valgono per tutti i dispositivi (negozio e telefono).</p>
+
+                <label class="flex items-start gap-3 mb-4 cursor-pointer">
+                    <input type="checkbox" id="imp-stamps" class="mt-1 w-5 h-5" onchange="app.cambiaInterruttore('stampsEnabled', this.checked)">
+                    <span>
+                        <span class="font-bold">Raccolta bollini attiva</span><br>
+                        <span class="text-sm text-gray-600">Se la spegni, quando metti "Consegnato" non vengono dati bollini (es. periodo di Natale). Puoi sempre aggiungerli a mano da Fidelity.</span>
+                    </span>
+                </label>
+
+                <label class="flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox" id="imp-coupons" class="mt-1 w-5 h-5" onchange="app.cambiaInterruttore('couponsEnabled', this.checked)">
+                    <span>
+                        <span class="font-bold">Coupon online attivi</span><br>
+                        <span class="text-sm text-gray-600">Se la spegni, il programma non assegna coupon alla consegna e non manda nessun messaggio coupon su WhatsApp (utile se li dai cartacei).</span>
+                    </span>
+                </label>
+            </div>
+
             <!-- Sincronizzazione Dropbox -->
             <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
                 <h3 class="text-xl font-bold mb-4">📦 Sincronizzazione Dropbox</h3>
@@ -1827,33 +1849,6 @@
                 </div>
 
                 <input type="file" id="import-file-input" accept=".json" class="hidden">
-            </div>
-
-            <!-- Sicurezza -->
-            <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
-                <h3 class="text-xl font-bold mb-4">🔐 Sicurezza</h3>
-
-                <button onclick="app.changePassword()"
-                    class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-                    🔑 Modifica Password
-                </button>
-
-                <p class="text-sm text-gray-600 mt-2">
-                    Password attuale: <span class="font-mono">••••••••</span>
-                </p>
-            </div>
-
-            <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
-                <h3 class="text-xl font-bold mb-4">📁 Categorie Prodotti Custom</h3>
-
-                <div id="custom-categories-list" class="mb-4">
-                    <!-- Popolato dinamicamente -->
-                </div>
-
-                <button onclick="app.manageCustomCategories()"
-                    class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-                    Gestisci Categorie
-                </button>
             </div>
 
             <!-- Gestione Dati - Zona Pericolosa -->
@@ -1899,47 +1894,6 @@
                     d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
             </svg>
         </button>
-
-        <!-- QR Scanner Button -->
-        <button onclick="app.openFidelityQRScanner()"
-            class="bg-green-600 text-white w-14 h-14 rounded-full shadow-2xl hover:scale-110 transition-transform flex items-center justify-center"
-            style="pointer-events: auto;">
-            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
-            </svg>
-        </button>
-    </div>
-
-    <!-- Modal Scanner QR Fidelity -->
-    <div id="fidelity-qr-scanner-modal"
-        class="modal fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center p-4 z-50 hidden">
-        <div class="bg-white rounded-lg shadow-2xl p-6 w-full max-w-lg">
-            <div class="flex justify-between items-center mb-4">
-                <h2 class="text-2xl font-bold">📷 Scanner QR</h2>
-                <button onclick="app.closeFidelityQRScanner()"
-                    class="text-gray-500 hover:text-gray-700 text-3xl">×</button>
-            </div>
-
-            <!-- Video scanner -->
-            <div class="relative">
-                <video id="fidelity-qr-video" class="w-full rounded-lg bg-gray-900" style="min-height: 300px;" autoplay
-                    playsinline></video>
-
-                <!-- Indicatore scansione -->
-                <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <div class="border-4 border-green-500 rounded-lg animate-pulse"
-                        style="width: 200px; height: 200px;"></div>
-                </div>
-            </div>
-
-            <!-- Istruzioni -->
-            <div class="mt-4 space-y-2">
-                <p class="text-sm font-bold text-green-600 text-center animate-pulse">🔍 Scansionando...</p>
-                <p class="text-xs text-gray-600 text-center">Inquadra il QR code della tessera fidelity</p>
-                <p class="text-xs text-gray-500 text-center">Lo scanner resta attivo fino alla scansione</p>
-            </div>
-        </div>
     </div>
 
     <!-- ========================================== -->
@@ -1961,6 +1915,7 @@
     <script src="js/modules/orders.js?v=1000"></script>
     <script src="js/modules/fidelity.js"></script>
     <script src="js/modules/coupons.js"></script>
+    <script src="js/modules/settings.js"></script>
     <script src="js/modules/stats.js"></script>
     <script src="js/modules/qr.js"></script>
     <script src="js/modules/whatsapp.js?v=1000"></script>
