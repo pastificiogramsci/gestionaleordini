@@ -2882,10 +2882,116 @@ const App = {
         // Reset totale
         this.updateOrderTotal();
 
+        // Altre opzioni chiuse, errori tolti, prodotti più ordinati
+        const altre = document.getElementById('order-altre-opzioni');
+        if (altre) altre.open = false;
+        document.querySelectorAll('#new-order-modal .campo-errore').forEach(e => e.classList.remove('campo-errore'));
+        this.mostraPiuOrdinati();
+
         const modalTitle = document.querySelector('#new-order-modal h3');
         if (modalTitle) {
             modalTitle.textContent = '📦 Nuovo Ordine';
         }
+    },
+
+    // Prodotti più ordinati: bottoni rapidi (aprono la STESSA finestra quantità della ricerca, quindi
+    // peso medio / pezzi diretti / kg diretti restano gestiti esattamente come prima)
+    mostraPiuOrdinati() {
+        const box = document.getElementById('cart-top-products');
+        if (!box) return;
+        const conta = {};
+        OrdersModule.lista().forEach(o => {
+            if (o.status === 'cancelled') return;
+            (o.items || []).forEach(i => { conta[i.productId] = (conta[i.productId] || 0) + 1; });
+        });
+        const pulisci = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const top = Object.entries(conta)
+            .sort((a, b) => b[1] - a[1])
+            .map(([id]) => ProductsModule.getProductById(id))
+            .filter(pr => pr && pr.active !== false)
+            .slice(0, 8);
+        if (!top.length) { box.innerHTML = ''; return; }
+        box.innerHTML = `<p class="text-xs text-gray-500 mb-1">I più ordinati</p>
+            <div class="flex flex-wrap gap-2">${top.map(pr =>
+                `<button type="button" onclick="app.selectProductFromAutocomplete('${pr.id}')"
+                    class="rounded-full px-3 py-2 text-sm font-medium" style="background:#ede9fe; color:#4c1d95;">${pulisci(pr.name)}</button>`
+            ).join('')}</div>`;
+    },
+
+    // Evidenzia un campo sbagliato, avvisa e scorre fin lì
+    segnalaErrore(idCampo, messaggio) {
+        Utils.showToast(messaggio, "error");
+        const campo = document.getElementById(idCampo);
+        if (!campo) return;
+        campo.classList.add('campo-errore');
+        try { campo.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* solo grafica */ }
+        const togli = () => { campo.classList.remove('campo-errore'); campo.removeEventListener('input', togli); };
+        campo.addEventListener('input', togli);
+    },
+
+    // ---- Telefoni e doppioni clienti ----
+    normalizzaTelefono(valore) {
+        const t = String(valore || '').trim();
+        if (!t) return '';
+        if (!/\d/.test(t.replace(/^\+39/, ''))) return '';   // solo "+39" senza numero
+        if (t.startsWith('+')) return t;
+        if (t.startsWith('00')) return '+' + t.slice(2);
+        return '+39 ' + t;
+    },
+
+    chiaveTelefono(valore) {
+        let c = String(valore || '').replace(/\D/g, '');
+        if (c.startsWith('0039')) c = c.slice(4);
+        else if (c.startsWith('39') && c.length > 10) c = c.slice(2);
+        return c;
+    },
+
+    // Cerca un cliente già esistente con lo stesso telefono o lo stesso nome e cognome
+    trovaDuplicatoCliente({ phone, firstName, lastName, escludiId }) {
+        const chiave = this.chiaveTelefono(phone);
+        const fn = String(firstName || '').trim().toLowerCase();
+        const ln = String(lastName || '').trim().toLowerCase();
+        for (const c of CustomersModule.customers) {
+            if (c.id === escludiId || c.deleted) continue;
+            if (chiave.length >= 6 && this.chiaveTelefono(c.phone) === chiave) return { cliente: c, motivo: 'telefono' };
+            if (fn && ln && String(c.firstName || '').toLowerCase() === fn && String(c.lastName || '').toLowerCase() === ln) {
+                return { cliente: c, motivo: 'nome' };
+            }
+        }
+        return null;
+    },
+
+    testoDuplicato(trovato) {
+        if (!trovato) return '';
+        const nome = `${trovato.cliente.firstName || ''} ${trovato.cliente.lastName || ''}`.trim();
+        return trovato.motivo === 'telefono'
+            ? `⚠️ Esiste già un cliente con questo numero: ${nome}`
+            : `⚠️ Esiste già un cliente con questo nome: ${nome}`;
+    },
+
+    controllaDuplicatoCliente() {
+        const avviso = document.getElementById('customer-duplicato');
+        if (!avviso) return;
+        const trovato = this.trovaDuplicatoCliente({
+            phone: document.getElementById('customer-phone').value,
+            firstName: document.getElementById('customer-firstname').value,
+            lastName: document.getElementById('customer-lastname').value,
+            escludiId: this.editingCustomerId
+        });
+        avviso.textContent = this.testoDuplicato(trovato);
+        avviso.classList.toggle('hidden', !trovato);
+    },
+
+    controllaDuplicatoRapido() {
+        const avviso = document.getElementById('quick-duplicato');
+        if (!avviso) return;
+        const trovato = this.trovaDuplicatoCliente({
+            phone: document.getElementById('quick-customer-phone').value,
+            firstName: document.getElementById('quick-customer-firstname').value,
+            lastName: document.getElementById('quick-customer-lastname').value
+        });
+        avviso.textContent = this.testoDuplicato(trovato);
+        avviso.classList.toggle('hidden', !trovato);
     },
 
     orderItems: [],
@@ -2915,6 +3021,8 @@ const App = {
                 <span>Aggiungi Nuovo Cliente</span>
             </div>
         </div>
+        <div id="order-customer-crea" class="hidden p-3 cursor-pointer border-b font-bold"
+             style="background:#fef3c7; color:#563522;" onclick="app.apriNuovoClienteDaRicerca()"></div>
         `;
 
         html += customers.map(c => {
@@ -2973,6 +3081,24 @@ const App = {
         });
 
         console.log("👀 Clienti visibili:", visibleCount); // ← DEBUG
+
+        // Riga "Crea nuovo cliente" con il testo scritto (se non esiste già uguale)
+        const crea = document.getElementById('order-customer-crea');
+        const testo = searchInput.value.trim();
+        if (crea) {
+            const esatto = Array.from(items).some(i => i.dataset.name.toLowerCase() === testo.toLowerCase());
+            if (testo && !esatto) {
+                crea.textContent = `➕ Crea nuovo cliente "${testo}"`;
+                crea.classList.remove('hidden');
+            } else {
+                crea.classList.add('hidden');
+            }
+        }
+    },
+
+    apriNuovoClienteDaRicerca() {
+        const testo = document.getElementById('order-customer-search').value.trim();
+        this.openQuickAddCustomerModal(testo);
     },
 
     selectCustomer(customerId, customerName) {
@@ -2991,7 +3117,7 @@ const App = {
     },
 
     // ✅ NUOVO: Modal veloce per aggiungere cliente
-    openQuickAddCustomerModal() {
+    openQuickAddCustomerModal(testoRicerca = '') {
         const modalHtml = `
         <div class="space-y-responsive">
             <h3 class="modal-heading-responsive">👤 Aggiungi Nuovo Cliente</h3>
@@ -3008,12 +3134,16 @@ const App = {
             
             <div class="form-group-responsive">
                 <label>Telefono *</label>
-                <input type="tel" id="quick-customer-phone" class="input-responsive" placeholder="+39 333 123 4567" required>
+                <input type="tel" id="quick-customer-phone" inputmode="tel" class="input-responsive" placeholder="+39 333 123 4567" required oninput="App.controllaDuplicatoRapido()">
+                <div id="quick-duplicato" class="hidden" style="margin-top:8px; padding:8px 10px; border-radius:8px; background:#fef3c7; color:#78350f; font-size:14px;"></div>
             </div>
-            
-            <div class="alert-box-responsive" style="background-color: #dbeafe; border-left: 4px solid #3b82f6;">
-                <p>💡 <strong>Suggerimento:</strong> Inserisci almeno Nome o Cognome. Potrai completare il profilo in seguito dalla sezione Clienti.</p>
-            </div>
+
+            <label style="display:flex; align-items:center; gap:10px; margin: 4px 0 12px; cursor:pointer;">
+                <input type="checkbox" id="quick-benvenuto" checked style="width:22px; height:22px;">
+                <span>🎁 Manda il messaggio di benvenuto Fidelity su WhatsApp</span>
+            </label>
+
+            <p style="font-size:13px; color:#6b7280; margin-bottom:12px;">Basta Nome o Cognome. Gli altri dati si completano dopo, dalla sezione Clienti.</p>
             
             <div class="button-group-responsive">
                 <button onclick="App.closeQuickAddCustomerModal()" class="btn-responsive btn-secondary-responsive" style="flex: 1;">
@@ -3037,15 +3167,24 @@ const App = {
     `;
         document.body.appendChild(div);
 
+        // Precompila con quello che era stato scritto nella ricerca
+        const pezzi = String(testoRicerca || '').trim().split(/\s+/).filter(Boolean);
+        document.getElementById('quick-customer-firstname').value = pezzi[0] || '';
+        document.getElementById('quick-customer-lastname').value = pezzi.slice(1).join(' ');
+        document.getElementById('quick-customer-phone').value = '+39 ';
+        this.controllaDuplicatoRapido();
+
         setTimeout(() => {
-            document.getElementById('quick-customer-firstname').focus();
+            const campoTel = document.getElementById('quick-customer-phone');
+            if (campoTel) { campoTel.focus(); campoTel.setSelectionRange(campoTel.value.length, campoTel.value.length); }
         }, 100);
     },
 
     saveQuickCustomer() {
         const firstName = document.getElementById('quick-customer-firstname').value.trim();
         const lastName = document.getElementById('quick-customer-lastname').value.trim();
-        const phone = document.getElementById('quick-customer-phone').value.trim();
+        const phone = this.normalizzaTelefono(document.getElementById('quick-customer-phone').value);
+        const mandaBenvenuto = !!(document.getElementById('quick-benvenuto') || {}).checked;
 
         // ✅ Validazione: almeno uno tra nome e cognome + telefono obbligatorio
         if (!firstName && !lastName) {
@@ -3067,6 +3206,11 @@ const App = {
             notes: 'Cliente aggiunto rapidamente da ordine'
         };
 
+        const doppio = this.trovaDuplicatoCliente({ phone, firstName, lastName });
+        if (doppio && !confirm(`${this.testoDuplicato(doppio)}\n\nCreare un nuovo cliente comunque?`)) {
+            return;
+        }
+
         const newCustomer = CustomersModule.addCustomer(customerData);
 
         if (newCustomer) {
@@ -3079,12 +3223,10 @@ const App = {
 
             Utils.showToast(`✅ Cliente "${fullName}" aggiunto!`, "success");
 
-            // ✅ Invia messaggio WhatsApp con tessera fidelity
-            setTimeout(() => {
-                if (confirm(`Mandare messaggio di benvenuto a ${fullName} su WhatsApp?`)) {
-                    WhatsAppModule.sendWelcomeMessage(newCustomer);
-                }
-            }, 500);
+            // Messaggio di benvenuto Fidelity (se la casella era spuntata)
+            if (mandaBenvenuto && newCustomer.phone) {
+                setTimeout(() => WhatsAppModule.sendWelcomeMessage(newCustomer), 300);
+            }
         }
     },
 
@@ -3492,14 +3634,19 @@ const App = {
         const customerId = document.getElementById('order-customer').value;
 
         if (!customerId) {
-            Utils.showToast("❌ Seleziona un cliente", "error");
+            this.segnalaErrore('order-customer-search', "❌ Seleziona un cliente");
+            return;
+        }
+
+        if (!document.getElementById('order-delivery-date').value) {
+            this.segnalaErrore('order-delivery-date', "❌ Scegli la data di consegna");
             return;
         }
 
         const items = [...this.orderItems];
 
         if (items.length === 0) {
-            Utils.showToast("❌ Aggiungi almeno un prodotto", "error");
+            this.segnalaErrore('cart-product-search', "❌ Aggiungi almeno un prodotto");
             return;
         }
 
@@ -3662,6 +3809,12 @@ const App = {
         // Mostra prodotti nel carrello
         this.displayCartItems();
         this.updateOrderTotal();
+
+        // Altre opzioni: aperte solo se ci sono note o acconto già inseriti
+        const altre = document.getElementById('order-altre-opzioni');
+        if (altre) altre.open = !!(order.notes || order.deposit > 0 || order.depositPaid);
+        document.querySelectorAll('#new-order-modal .campo-errore').forEach(e => e.classList.remove('campo-errore'));
+        this.mostraPiuOrdinati();
 
         // Cambia titolo modal
         const modalTitle = document.querySelector('#new-order-modal h3');
@@ -4120,14 +4273,23 @@ const App = {
         // Reset campi
         document.getElementById('customer-firstname').value = '';
         document.getElementById('customer-lastname').value = '';
-        document.getElementById('customer-phone').value = '';
+        document.getElementById('customer-phone').value = '+39 ';
         document.getElementById('customer-email').value = '';
         document.getElementById('customer-address').value = '';
+
+        // Messaggio di benvenuto: solo per i clienti nuovi, spuntato di default
+        const boxBenvenuto = document.getElementById('customer-benvenuto-box');
+        if (boxBenvenuto) boxBenvenuto.classList.remove('hidden');
+        const spunta = document.getElementById('customer-benvenuto');
+        if (spunta) spunta.checked = true;
+        const altri = document.getElementById('customer-altri-dati');
+        if (altri) altri.open = false;
+        this.controllaDuplicatoCliente();
 
         // Reset titolo
         const modalTitle = document.querySelector('#new-customer-modal h3');
         if (modalTitle) {
-            modalTitle.textContent = 'Nuovo Cliente';
+            modalTitle.textContent = '👤 Nuovo Cliente';
         }
     },
 
@@ -4143,6 +4305,14 @@ const App = {
         document.getElementById('customer-phone').value = customer.phone || '';
         document.getElementById('customer-email').value = customer.email || '';
         document.getElementById('customer-address').value = customer.address || '';
+
+        // In modifica: niente messaggio di benvenuto; email/indirizzo aperti se già compilati
+        const boxBenvenuto = document.getElementById('customer-benvenuto-box');
+        if (boxBenvenuto) boxBenvenuto.classList.add('hidden');
+        const altri = document.getElementById('customer-altri-dati');
+        if (altri) altri.open = !!(customer.email || customer.address);
+        this.editingCustomerId = customerId;
+        this.controllaDuplicatoCliente();
 
         // Cambia titolo modal
         const modalTitle = document.querySelector('#new-customer-modal h3');
@@ -4160,7 +4330,7 @@ const App = {
         const data = {
             firstName: document.getElementById('customer-firstname').value.trim(),
             lastName: document.getElementById('customer-lastname').value.trim(),
-            phone: document.getElementById('customer-phone').value,
+            phone: this.normalizzaTelefono(document.getElementById('customer-phone').value),
             email: document.getElementById('customer-email').value,
             address: document.getElementById('customer-address').value
         };
@@ -4182,6 +4352,12 @@ const App = {
             Utils.showToast("✅ Cliente modificato!", "success");
         } else {
             // CREA nuovo
+            const doppio = this.trovaDuplicatoCliente({ phone: data.phone, firstName: data.firstName, lastName: data.lastName });
+            if (doppio && !confirm(`${this.testoDuplicato(doppio)}\n\nCreare un nuovo cliente comunque?`)) {
+                return;
+            }
+            const mandaBenvenuto = !!(document.getElementById('customer-benvenuto') || {}).checked;
+
             const newCustomer = CustomersModule.addCustomer(data);
 
             if (!newCustomer) {
@@ -4193,8 +4369,8 @@ const App = {
             this.loadCustomers();
             this.loadDashboard();
 
-            // Chiedi se mandare messaggio benvenuto
-            if (confirm("Mandare messaggio di benvenuto su WhatsApp?")) {
+            // Messaggio di benvenuto Fidelity (se la casella era spuntata e c'è un numero)
+            if (mandaBenvenuto && newCustomer.phone) {
                 WhatsAppModule.sendWelcomeMessage(newCustomer);
             }
         }
