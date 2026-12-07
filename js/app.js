@@ -528,27 +528,56 @@ const App = {
         });
     },
 
-    // Scorciatoie per la data del nuovo ordine
+    // Scorciatoie per la data del nuovo ordine (sempre 6, in 2 righe da 3)
     rendiScorciatoieData() {
         const box = document.getElementById('order-date-chips');
         if (!box) return;
-        const nomi = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
-        const voci = [];
+        const nomi = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
         const giorno = n => { const x = new Date(); x.setDate(x.getDate() + n); return x; };
-        voci.push(['Oggi', giorno(0)]);
-        voci.push(['Domani', giorno(1)]);
-        voci.push(['Dopodomani', giorno(2)]);
-        const aSabato = ((6 - new Date().getDay() + 7) % 7) || 7;
-        if (aSabato > 2) voci.push(['Sabato', giorno(aSabato)]);
-        const aDomenica = ((0 - new Date().getDay() + 7) % 7) || 7;
-        if (aDomenica > 2 && aDomenica !== aSabato) voci.push(['Domenica', giorno(aDomenica)]);
+        const oggi = new Date().getDay();
+        const scelti = new Set([0, 1, 2]);
+        scelti.add(((6 - oggi + 7) % 7) || 7);
+        scelti.add(((0 - oggi + 7) % 7) || 7);
+        for (let n = 3; scelti.size < 6; n++) scelti.add(n);
+        const etichetta = (n, d) => n === 0 ? 'Oggi' : n === 1 ? 'Domani' : n === 2 ? 'Dopodomani' : nomi[d.getDay()];
 
-        box.innerHTML = voci.map(([nome, data]) => {
+        box.innerHTML = [...scelti].sort((a, b) => a - b).slice(0, 6).map(n => {
+            const data = giorno(n);
             const iso = Utils.today(data);
             const breve = `${String(data.getDate()).padStart(2, '0')}/${String(data.getMonth() + 1).padStart(2, '0')}`;
             return `<button type="button" onclick="document.getElementById('order-delivery-date').value='${iso}'"
-                class="px-3 py-2 rounded-full bg-green-100 text-green-800 text-sm font-bold hover:bg-green-200">${nome} <span class="font-normal">${breve}</span></button>`;
+                class="px-1 py-2 rounded-lg bg-green-100 text-green-800 text-sm font-bold hover:bg-green-200 text-center leading-tight">${etichetta(n, data)}<br><span class="font-normal text-xs">${breve}</span></button>`;
         }).join('');
+    },
+
+    // Mattina / Pomeriggio quando non si sa l'ora esatta (si può togliere ricliccando)
+    scegliFascia(fascia) {
+        const campo = document.getElementById('order-delivery-period');
+        if (!campo) return;
+        const nuova = campo.value === fascia ? '' : fascia;
+        campo.value = nuova;
+        if (nuova) {
+            const ora = document.getElementById('order-delivery-time');
+            if (ora) ora.value = '';
+        }
+        this.mostraFascia();
+    },
+
+    mostraFascia() {
+        const v = (document.getElementById('order-delivery-period') || {}).value || '';
+        ['mattina', 'pomeriggio'].forEach(f => {
+            const b = document.getElementById('periodo-' + f);
+            if (!b) return;
+            b.className = 'px-3 py-3 rounded-lg border-2 text-sm font-bold ' +
+                (v === f ? 'border-green-600 bg-green-200 text-green-900' : 'border-gray-300 bg-white');
+        });
+    },
+
+    // Testo da mostrare: ora esatta oppure mattina/pomeriggio
+    testoOra(o) {
+        if (!o) return '';
+        if (o.deliveryTime) return o.deliveryTime;
+        return o.deliveryPeriod === 'mattina' ? 'mattina' : o.deliveryPeriod === 'pomeriggio' ? 'pomeriggio' : '';
     },
 
     updateStatsCards(stats) {
@@ -2345,7 +2374,7 @@ const App = {
                                             ${o.deliveryDate && o.deliveryDate < today && o.status !== 'delivered' ? '<span class="ml-2 bg-red-500 text-white px-2 py-1 rounded-full text-xs">📅 Data passata</span>' : ''}
                                             ${o.deposit > 0 ? (o.depositPaid ? '<span class="ml-2 bg-green-500 text-white px-2 py-1 rounded-full text-xs">✓ Acconto</span>' : '<span class="ml-2 bg-yellow-500 text-white px-2 py-1 rounded-full text-xs">⚠️ Acconto richiesto</span>') : ''}
                                         </h3>
-                                        <p class="text-sm text-gray-600 mb-2">${o.items.length} prodotti ${o.deliveryTime ? '• Ore: ' + o.deliveryTime : ''}</p>
+                                        <p class="text-sm text-gray-600 mb-2">${o.items.length} prodotti ${o.deliveryTime ? '• Ore: ' + o.deliveryTime : (o.deliveryPeriod ? '• ' + (o.deliveryPeriod === 'mattina' ? '🌅 Mattina' : '🌇 Pomeriggio') : '')}</p>
                                         
                                         <!-- Lista Prodotti -->
                                         <div class="bg-gray-50 rounded p-3 mb-2">
@@ -2801,6 +2830,8 @@ const App = {
         document.getElementById('order-customer-list').classList.add('hidden');
         document.getElementById('order-delivery-date').value = Utils.today();
         document.getElementById('order-delivery-time').value = '';
+        document.getElementById('order-delivery-period').value = '';
+        this.mostraFascia();
         this.rendiScorciatoieData();
         document.getElementById('order-notes').value = '';
         document.getElementById('order-deposit').value = '';
@@ -3449,6 +3480,7 @@ const App = {
             items: items,
             deliveryDate: document.getElementById('order-delivery-date').value,
             deliveryTime: document.getElementById('order-delivery-time').value,
+            deliveryPeriod: document.getElementById('order-delivery-time').value ? '' : document.getElementById('order-delivery-period').value,
             notes: document.getElementById('order-notes').value,
             deposit: parseFloat(document.getElementById('order-deposit').value) || 0,
             depositPaid: document.getElementById('order-deposit-paid').checked
@@ -3583,6 +3615,8 @@ const App = {
         // Imposta dati ordine
         document.getElementById('order-delivery-date').value = order.deliveryDate;
         document.getElementById('order-delivery-time').value = order.deliveryTime || '';
+        document.getElementById('order-delivery-period').value = order.deliveryTime ? '' : (order.deliveryPeriod || '');
+        this.mostraFascia();
         document.getElementById('order-notes').value = order.notes || '';
         document.getElementById('order-deposit').value = order.deposit || '';
         document.getElementById('order-deposit-paid').checked = order.depositPaid || false;
@@ -3810,7 +3844,7 @@ const App = {
             <p class="text-sm mb-1">
                 <strong>Data:</strong> ${order.deliveryDate ? Utils.formatDateWithDay(order.deliveryDate) : 'Non specificata'}
             </p>
-            ${order.deliveryTime ? `<p class="text-sm"><strong>⏰ Ora:</strong> ${order.deliveryTime}</p>` : ''}
+            ${order.deliveryTime ? `<p class="text-sm"><strong>⏰ Ora:</strong> ${order.deliveryTime}</p>` : (order.deliveryPeriod ? `<p class="text-sm"><strong>⏰ Fascia:</strong> ${order.deliveryPeriod === 'mattina' ? '🌅 Mattina' : '🌇 Pomeriggio'}</p>` : '')}
         </div>
 
         <!-- Prodotti -->
