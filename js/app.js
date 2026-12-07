@@ -217,6 +217,9 @@ const App = {
         console.log(`📋 ${FidelityModule.fidelityCustomers?.length || 0} clienti fidelity già caricati`);
         console.log(`📋 ${CouponsModule.campaigns?.length || 0} campagne già caricate`);
 
+        // Impostazioni condivise (bollini / coupon online attivi o sospesi)
+        await SettingsModule.init();
+
         // Inizializza solo QRModule che non carica dati
         if (QRModule) QRModule.init();
 
@@ -709,9 +712,8 @@ const App = {
                     </div>
                 </div>
                 
-                <div class="grid grid-cols-3 gap-2">
+                <div class="grid grid-cols-2 gap-2">
                     <button onclick="app.openFidelityDetail('${f.customerId}')" class="bg-purple-600 text-white py-2 rounded text-sm font-medium">Aggiungi Bollini</button>
-                    <button onclick="app.generateFidelityCard('${f.customerId}')" class="bg-blue-600 text-white py-2 rounded text-sm font-medium">📱 Tessera</button>
                     <button onclick="app.deleteFidelityCustomer('${f.customerId}')" class="bg-red-600 text-white py-2 rounded text-sm font-medium">🗑️ Elimina</button>
                 </div>
             </div>
@@ -868,7 +870,7 @@ const App = {
         }
 
         const confirm = window.confirm(
-            `Inviare tessera fidelity a:\n\n` +
+            `Inviare il messaggio di benvenuto fidelity a:\n\n` +
             `${customer.firstName} ${customer.lastName}\n` +
             `📞 ${customer.phone}\n\n` +
             `Continuare?`
@@ -877,7 +879,7 @@ const App = {
         if (!confirm) return;
 
         // Invia tramite WhatsApp
-        WhatsAppModule.sendWelcomeMessage(customer, true);
+        WhatsAppModule.sendWelcomeMessage(customer);
 
         Utils.showToast("✅ Messaggio WhatsApp aperto!", "success");
     },
@@ -891,7 +893,7 @@ const App = {
         <div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50" onclick="this.remove()">
             <div class="bg-gradient-to-br from-purple-500 to-pink-500 text-white p-8 rounded-3xl shadow-2xl max-w-md" onclick="event.stopPropagation()">
                 <div class="text-center mb-6">
-                    <h2 class="text-3xl font-bold">🎁 Tessera Fidelity</h2>
+                    <h2 class="text-3xl font-bold">🎁 Bollini Fidelity</h2>
                     <p class="text-lg mt-2">${customer.firstName} ${customer.lastName}</p>
                 </div>
                 
@@ -1564,24 +1566,6 @@ const App = {
                 () => WhatsAppModule.sendRewardRedeemedMessage(customer, premio, rimasti)
             );
         }
-    },
-
-    generateFidelityCard(customerId) {
-        QRModule.generateFidelityQR(customerId, (blob) => {
-            if (!blob) {
-                Utils.showToast("Errore generazione tessera", "error");
-                return;
-            }
-
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `tessera-fidelity-${customerId}.png`;
-            a.click();
-            URL.revokeObjectURL(url);
-
-            Utils.showToast("✅ Tessera scaricata!", "success");
-        });
     },
 
     loadPreparation() {
@@ -2377,7 +2361,7 @@ const App = {
 
         // 1. Stato
         if (stato === 'active') {
-            orders = orders.filter(o => o.status !== 'delivered');
+            orders = orders.filter(o => o.status !== 'delivered' && o.status !== 'cancelled');
         } else if (stato !== 'all') {
             orders = orders.filter(o => o.status === stato);
         }
@@ -2923,8 +2907,8 @@ const App = {
 
             // ✅ Invia messaggio WhatsApp con tessera fidelity
             setTimeout(() => {
-                if (confirm(`Mandare messaggio di benvenuto a ${fullName} su WhatsApp con tessera fidelity?`)) {
-                    WhatsAppModule.sendWelcomeMessage(newCustomer, true);
+                if (confirm(`Mandare messaggio di benvenuto a ${fullName} su WhatsApp?`)) {
+                    WhatsAppModule.sendWelcomeMessage(newCustomer);
                 }
             }, 500);
         }
@@ -4033,8 +4017,8 @@ const App = {
             this.loadDashboard();
 
             // Chiedi se mandare messaggio benvenuto
-            if (confirm("Mandare messaggio di benvenuto su WhatsApp con tessera fidelity?")) {
-                WhatsAppModule.sendWelcomeMessage(newCustomer, true);
+            if (confirm("Mandare messaggio di benvenuto su WhatsApp?")) {
+                WhatsAppModule.sendWelcomeMessage(newCustomer);
             }
         }
     },
@@ -4586,6 +4570,7 @@ const App = {
     },
 
     loadFidelity() {
+        this.aggiornaAvvisoSospensione();
         console.log("🎁 Caricamento fidelity...");
         const fidelityList = FidelityModule.getAllFidelityCustomers();
         this.allFidelityCustomers = fidelityList; // ← AGGIUNGI QUESTA RIGA
@@ -4610,7 +4595,34 @@ const App = {
         this.displayFidelityCustomers(filtered);
     },
 
+    // Interruttori "Fidelity e Coupon" nelle Impostazioni
+    mostraInterruttori() {
+        const s = document.getElementById('imp-stamps'); const c = document.getElementById('imp-coupons');
+        if (s) s.checked = SettingsModule.stampsAttivi();
+        if (c) c.checked = SettingsModule.couponsAttivi();
+        this.aggiornaAvvisoSospensione();
+    },
+
+    async cambiaInterruttore(campo, attivo) {
+        await SettingsModule.imposta(campo, attivo);
+        this.aggiornaAvvisoSospensione();
+        const nome = campo === 'stampsEnabled' ? 'Raccolta bollini' : 'Coupon online';
+        Utils.showToast(`${attivo ? '✅' : '⏸️'} ${nome} ${attivo ? 'attiva' : 'sospesa'}`, attivo ? 'success' : 'info');
+    },
+
+    // Striscia rossa nella scheda Fidelity quando qualcosa è sospeso
+    aggiornaAvvisoSospensione() {
+        const el = document.getElementById('avviso-sospensione');
+        if (!el) return;
+        const parti = [];
+        if (!SettingsModule.stampsAttivi()) parti.push('la raccolta bollini è SOSPESA (le consegne non danno bollini)');
+        if (!SettingsModule.couponsAttivi()) parti.push('i coupon online sono SOSPESI (niente coupon né messaggi automatici)');
+        el.textContent = parti.length ? '⏸️ Attenzione: ' + parti.join(' · ') : '';
+        el.classList.toggle('hidden', !parti.length);
+    },
+
     loadSettings() {
+        this.mostraInterruttori();
         console.log("⚙️ Caricamento impostazioni...");
         this.updateDropboxStatus();
     },
@@ -4691,34 +4703,6 @@ const App = {
     // ==========================================
     // ACTIONS
     // ==========================================
-
-    // Scanner QR Fidelity
-    openFidelityQRScanner() {
-        this.openModal('fidelity-qr-scanner-modal');
-
-        QRModule.openScanner(
-            'fidelity-qr-video',
-            (qrData) => this.handleFidelityQRScan(qrData),
-            (error) => console.error("Errore scanner:", error)
-        );
-    },
-
-    closeFidelityQRScanner() {
-        QRModule.closeScanner();
-        this.closeModal('fidelity-qr-scanner-modal');
-    },
-
-    handleFidelityQRScan(qrData) {
-        console.log("QR Scansionato:", qrData);
-
-        const result = QRModule.processScannedQR(qrData);
-
-        if (result) {
-            // Mostra info cliente e permetti azioni
-            Utils.showToast(`Cliente: ${result.customer.firstName}`, "success");
-            // TODO: Apri modal con azioni (aggiungi bollini, usa premio, etc.)
-        }
-    },
 
     // ==========================================
     // DROPBOX
