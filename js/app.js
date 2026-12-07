@@ -339,7 +339,7 @@ const App = {
 
                 const prepDate = document.getElementById('prep-date');
                 if (prepDate && !prepDate.value) {
-                    prepDate.value = new Date().toISOString().split('T')[0];
+                    prepDate.value = Utils.today();
                 }
                 this.loadPreparation();
                 break;
@@ -371,7 +371,7 @@ const App = {
     getTomorrowDate() {
         const tomorrow = new Date();
         tomorrow.setDate(tomorrow.getDate() + 1);
-        return tomorrow.toISOString().split('T')[0];
+        return Utils.today(tomorrow);
     },
 
     // ==========================================
@@ -382,7 +382,7 @@ const App = {
         console.log("📊 Caricamento dashboard...");
 
         // ✅ Calcola stats direttamente (StatsModule non esiste!)
-        const today = new Date().toISOString().split('T')[0];
+        const today = Utils.today();
         const allOrders = OrdersModule.getAllOrders() || [];
 
         const stats = {
@@ -1060,7 +1060,7 @@ const App = {
         if (!container) return;
 
         // ✅ NUOVO: Banner campagna attiva oggi
-        const today = new Date().toISOString().split('T')[0];
+        const today = Utils.today();
         const activeTodayCampaigns = campaigns.filter(c =>
             c.active && OrdersModule.isDateInCampaign(today, c)
         );
@@ -1409,7 +1409,7 @@ const App = {
 
     // ✅ NUOVO: Modal acquisto in negozio
     openWalkInPurchaseModal() {
-        const today = new Date().toISOString().split('T')[0];
+        const today = Utils.today();
         const activeCampaign = CouponsModule.campaigns.find(c =>
             c.active && OrdersModule.isDateInCampaign(today, c)
         );
@@ -1585,6 +1585,7 @@ const App = {
     },
 
     loadPreparation() {
+        this.popolaAnni('prep-year-filter');
         this.openPreparationItems.clear();
         const date = document.getElementById('prep-date').value;
         if (!date) {
@@ -1633,7 +1634,7 @@ const App = {
 
     displayPreparation(products) {
         const container = document.getElementById('preparation-list');
-        const today = new Date().toISOString().split('T')[0];
+        const today = Utils.today();
 
         // Salva quali tendine sono attualmente aperte
         products.forEach((p, idx) => {
@@ -1859,7 +1860,7 @@ const App = {
         if (!order) return;
 
         // Blocca se data passata
-        const today = new Date().toISOString().split('T')[0];
+        const today = Utils.today();
         if (order.deliveryDate && order.deliveryDate < today) {
             Utils.showToast("⛔ Non puoi preparare ordini con data passata", "error");
             return;
@@ -1896,7 +1897,7 @@ const App = {
         const date = document.getElementById('prep-date').value;
 
         // Blocca se data passata
-        const today = new Date().toISOString().split('T')[0];
+        const today = Utils.today();
         if (date && date < today) {
             Utils.showToast("⛔ Non puoi preparare ordini con data passata", "error");
             return;
@@ -1946,6 +1947,18 @@ const App = {
         }
     },
 
+    // Riempie la tendina "Anno" con gli anni in cui ci sono ordini (prima restava vuota)
+    popolaAnni(idSelect) {
+        const sel = document.getElementById(idSelect);
+        if (!sel) return;
+        const anni = new Set([String(new Date().getFullYear())]);
+        OrdersModule.lista().forEach(o => { if (o.deliveryDate) anni.add(o.deliveryDate.slice(0, 4)); });
+        const scelto = sel.value;
+        sel.innerHTML = '<option value="">Tutti gli anni</option>' +
+            [...anni].sort().map(y => `<option value="${y}">${y}</option>`).join('');
+        sel.value = scelto;
+    },
+
     applyPrepFilters() {
         const monthFilter = document.getElementById('prep-month-filter').value;
         const yearFilter = document.getElementById('prep-year-filter').value;
@@ -1965,6 +1978,11 @@ const App = {
                 o.status !== 'delivered' && o.status !== 'cancelled'
             );
             this.displayPreparationMultiDate(orders);
+        } else {
+            // Mese e anno svuotati: torna alla data singola (oggi se vuota)
+            const dataEl = document.getElementById('prep-date');
+            if (!dataEl.value) dataEl.value = Utils.today();
+            this.loadPreparation();
         }
     },
 
@@ -1972,7 +1990,7 @@ const App = {
         document.getElementById('prep-date').value = '';
         document.getElementById('prep-month-filter').value = '';
         document.getElementById('prep-year-filter').value = '';
-        document.getElementById('prep-date').value = new Date().toISOString().split('T')[0];
+        document.getElementById('prep-date').value = Utils.today();
         this.loadPreparation();
     },
 
@@ -2019,6 +2037,9 @@ const App = {
         } else if (yearFilter) {
             document.getElementById('mod-date-filter').value = '';
             orders = orders.filter(o => o.deliveryDate && o.deliveryDate.startsWith(yearFilter));
+        } else {
+            this.loadModifications();
+            return;
         }
 
         this.displayModifications(orders);
@@ -2033,6 +2054,7 @@ const App = {
     },
 
     loadModifications() {
+        this.popolaAnni('mod-year-filter');
         const date = document.getElementById('mod-date-filter').value;
         const orders = OrdersModule.getOrdersWithModifications(date || null);
         this.displayModifications(orders);
@@ -2169,7 +2191,7 @@ const App = {
             return a.localeCompare(b);
         });
 
-        const today = new Date().toISOString().split('T')[0];
+        const today = Utils.today();
 
         container.innerHTML = sortedDates.map((date, dateIdx) => {
             const dateOrders = byDate[date];
@@ -2679,7 +2701,7 @@ const App = {
         document.getElementById('order-customer-search').value = '';
         document.getElementById('order-customer').value = '';
         document.getElementById('order-customer-list').classList.add('hidden');
-        document.getElementById('order-delivery-date').value = new Date().toISOString().split('T')[0];
+        document.getElementById('order-delivery-date').value = Utils.today();
         document.getElementById('order-delivery-time').value = '';
         document.getElementById('order-notes').value = '';
         document.getElementById('order-deposit').value = '';
@@ -3803,6 +3825,16 @@ const App = {
         this.updateElement('customers-stat-revenue', Utils.formatPrice(totalRevenue));
     },
 
+    // Ricerca cliente "furba": nome e cognome in qualsiasi ordine, telefono (anche con spazi o +39), email
+    clienteCorrisponde(c, query) {
+        const testo = `${c.firstName || ''} ${c.lastName || ''} ${c.email || ''}`.toLowerCase();
+        const tel = (c.phone || '').replace(/[\s.\-()]/g, '');
+        return query.toLowerCase().split(/\s+/).filter(Boolean).every(p => {
+            const pTel = p.replace(/[.\-()]/g, '');
+            return testo.includes(p) || (pTel && tel.includes(pTel));
+        });
+    },
+
     searchCustomers() {
         const query = document.getElementById('customer-search').value.toLowerCase();
         const customers = CustomersModule.getAllCustomers('name');
@@ -3812,12 +3844,7 @@ const App = {
             return;
         }
 
-        const filtered = customers.filter(c =>
-            c.firstName.toLowerCase().includes(query) ||
-            c.lastName.toLowerCase().includes(query) ||
-            (c.phone && c.phone.includes(query)) ||
-            (c.email && c.email.toLowerCase().includes(query))
-        );
+        const filtered = customers.filter(c => this.clienteCorrisponde(c, query));
 
         this.displayCustomers(filtered);
     },
@@ -4566,7 +4593,7 @@ const App = {
     },
 
     filterFidelityCustomers() {
-        const searchTerm = document.getElementById('fidelity-search').value.toLowerCase();
+        const searchTerm = document.getElementById('fidelity-search').value.toLowerCase().trim();
 
         if (!searchTerm) {
             this.displayFidelityCustomers(this.allFidelityCustomers);
@@ -4577,10 +4604,7 @@ const App = {
             const customer = CustomersModule.getCustomerById(f.customerId);
             if (!customer) return false;
 
-            const fullName = `${customer.firstName} ${customer.lastName}`.toLowerCase();
-            const phone = (customer.phone || '').replace(/\s/g, '');
-
-            return fullName.includes(searchTerm) || phone.includes(searchTerm);
+            return this.clienteCorrisponde(customer, searchTerm);
         });
 
         this.displayFidelityCustomers(filtered);
@@ -4751,7 +4775,7 @@ const App = {
 
         const a = document.createElement('a');
         a.href = url;
-        a.download = `gestionale-ordini-${new Date().toISOString().split('T')[0]}.json`;
+        a.download = `gestionale-ordini-${Utils.today()}.json`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
