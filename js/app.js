@@ -332,6 +332,10 @@ const App = {
         // Carica contenuto del tab
         this.loadTabContent(tabName);
 
+        // Intestazione: logo grande nella Home, barra bassa nelle altre schede
+        const intestazione = document.getElementById('app-header');
+        if (intestazione) intestazione.classList.toggle('home', tabName === 'dashboard');
+
         // Tasto Home blu: in tutte le schede tranne la Home
         this.updateFloatingButtons(tabName);
 
@@ -448,6 +452,14 @@ const App = {
     // ==========================================
 
     aggiornaOggi() {
+        // Saluto e data in alto nella Home
+        const adesso = new Date();
+        const ora = adesso.getHours();
+        const saluto = ora < 13 ? 'Buongiorno' : ora < 18 ? 'Buon pomeriggio' : 'Buonasera';
+        this.updateElement('home-saluto', saluto + ' 👋');
+        const giorno = adesso.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+        this.updateElement('home-data', giorno.charAt(0).toUpperCase() + giorno.slice(1));
+
         const oggi = Utils.today();
         const dom = new Date(); dom.setDate(dom.getDate() + 1);
         const domani = Utils.today(dom);
@@ -506,15 +518,15 @@ const App = {
         if (!el) return;
         const ora = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
         const testi = {
-            ok: [`✅ Sincronizzato ${ora}`, 'bg-green-500/40'],
-            lavoro: ['⏳ Sincronizzo...', 'bg-white/20'],
-            errore: ['⚠️ Non sincronizzato', 'bg-red-500/70'],
-            offline: ['⚠️ Senza internet', 'bg-red-500/70'],
-            locale: ['📴 Solo su questo dispositivo', 'bg-orange-500/60']
+            ok: [`✅ Sincronizzato ${ora}`, 'bg-green-100 text-green-800'],
+            lavoro: ['⏳ Sincronizzo...', 'bg-orange-100 text-[#563522]'],
+            errore: ['⚠️ Non sincronizzato', 'bg-red-100 text-red-800'],
+            offline: ['⚠️ Senza internet', 'bg-red-100 text-red-800'],
+            locale: ['📴 Solo su questo dispositivo', 'bg-orange-200 text-orange-900']
         };
         const [testo, colore] = testi[stato] || testi.lavoro;
         el.textContent = testo;
-        el.className = `text-xs sm:text-sm px-2 py-1 rounded-lg ${colore}`;
+        el.className = `text-[10px] sm:text-xs px-2 py-1 rounded-lg ${colore}`;
         if (avviso && stato === 'errore') {
             Utils.showToast("⚠️ Salvataggio su Dropbox non riuscito: i dati sono solo su questo dispositivo. Riprova tra poco.", "error");
         }
