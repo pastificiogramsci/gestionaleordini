@@ -226,6 +226,7 @@ const OrdersModule = {
         this.saveOrders();
 
         // Fidelity - SOLO se NON c'è campagna coupon attiva
+        let bolliniConsegna = null;
         if (newStatus === this.ORDER_STATUS.DELIVERED && FidelityModule) {
             const hasCouponCampaign = CouponsModule.campaigns.some(c =>
                 c.active &&
@@ -235,8 +236,16 @@ const OrdersModule = {
             if (!hasCouponCampaign) {
                 const stampsToAdd = Math.floor(order.totalAmount / 20);
                 if (stampsToAdd > 0) {
-                    // L'avviso WhatsApp dei bollini lo propone già addStamps
-                    FidelityModule.addStamps(order.customerId, stampsToAdd, order.id);
+                    // I bollini finiscono dentro al messaggio di consegna (un solo messaggio al cliente)
+                    const fidelityCliente = FidelityModule.addStamps(order.customerId, stampsToAdd, order.id, false);
+                    if (fidelityCliente) {
+                        bolliniConsegna = {
+                            aggiunti: stampsToAdd,
+                            attuali: fidelityCliente.stamps,
+                            mancano: CONFIG.FIDELITY.STAMPS_FOR_REWARD - fidelityCliente.stamps,
+                            premiDisponibili: FidelityModule.getAvailableRewards(order.customerId).length
+                        };
+                    }
                 }
             } else {
                 console.log('🎫 Coupon attivo - bollini non assegnati');
@@ -280,8 +289,10 @@ const OrdersModule = {
             const clienteConsegna = CustomersModule.getCustomerById(order.customerId);
             if (clienteConsegna && clienteConsegna.phone) {
                 WhatsAppModule.chiediInvio(
-                    '📦 Ordine consegnato!\n\nMandare la conferma di consegna al cliente su WhatsApp?',
-                    () => WhatsAppModule.sendDeliveryNotification(order, couponAssigned)
+                    bolliniConsegna
+                        ? `📦 Ordine consegnato! (+${bolliniConsegna.aggiunti} bollini)\n\nMandare al cliente un solo messaggio con consegna e bollini?`
+                        : '📦 Ordine consegnato!\n\nMandare la conferma di consegna al cliente su WhatsApp?',
+                    () => WhatsAppModule.sendDeliveryNotification(order, bolliniConsegna)
                 );
             }
         }

@@ -325,7 +325,7 @@ _Pastificio Gramsci_`;
         });
     },
     
-    sendDeliveryNotification(order) {
+    sendDeliveryNotification(order, bollini = null) {
         const customer = CustomersModule.getCustomerById(order.customerId);
         if (!customer) return;
 
@@ -337,7 +337,11 @@ _Pastificio Gramsci_`;
         const message = `📦 Ciao ${displayName}!
 
 Il tuo ordine *#${order.orderNumber}* è stato consegnato! 🎉
-
+${bollini ? `
+⭐ Con questo ordine hai guadagnato ${bollini.aggiunti} ${bollini.aggiunti === 1 ? 'bollino' : 'bollini'}!
+📊 Bollini attuali: ${bollini.attuali} su ${bollini.attuali + bollini.mancano} (ne mancano ${bollini.mancano} al prossimo premio)${bollini.premiDisponibili > 0 ? `
+🎁 Hai ${bollini.premiDisponibili} ${bollini.premiDisponibili === 1 ? 'premio' : 'premi'} da ritirare!` : ''}
+` : ''}
 Grazie per averci scelto! 😊
 
 ⭐⭐⭐⭐⭐
@@ -398,10 +402,30 @@ _Pastificio Gramsci_`;
 
     // Passa al riquadro successivo (se ce ne sono altri in attesa)
     prossimoInvio() {
-        const prossimo = this.codaInvii.shift();
-        if (prossimo) {
-            setTimeout(() => this.chiediInvio(prossimo.titolo, prossimo.azione), 300);
-        }
+        if (this.codaInvii.length === 0) return;
+
+        // Dopo il tocco WhatsApp si apre e questa pagina passa in secondo piano:
+        // il riquadro successivo compare quando si torna sul gestionale
+        setTimeout(() => {
+            const mostra = () => {
+                const prossimo = this.codaInvii.shift();
+                if (prossimo) {
+                    setTimeout(() => this.chiediInvio(prossimo.titolo, prossimo.azione), 400);
+                }
+            };
+
+            if (document.visibilityState === 'hidden') {
+                const alRitorno = () => {
+                    if (document.visibilityState === 'visible') {
+                        document.removeEventListener('visibilitychange', alRitorno);
+                        mostra();
+                    }
+                };
+                document.addEventListener('visibilitychange', alRitorno);
+            } else {
+                mostra();
+            }
+        }, 1200);
     },
 
     chiediInvio(titolo, azione) {
