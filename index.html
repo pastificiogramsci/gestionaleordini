@@ -618,7 +618,7 @@
                 </div>
             </div>
 
-            <p class="text-center text-xs mt-2 mb-20" style="color:#8b6f47;">Versione 7 dic 2026 · 20:25 · sync reale</p>
+            <p class="text-center text-xs mt-2 mb-20" style="color:#8b6f47;">Versione 7 dic 2026 · 21:15</p>
 </div>
 
         <!-- Statistiche Tab -->
@@ -835,37 +835,21 @@
         <!-- Orders Tab -->
         <div id="orders-content" class="tab-content hidden">
 
-            <!-- Header con Statistiche -->
-            <div class="bg-gradient-to-r from-orange-500 to-red-500 text-white p-6 rounded-lg shadow-lg mb-6">
-                <h2 class="text-3xl font-bold mb-4">📦 Gestione Ordini</h2>
-
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div class="bg-white/20 backdrop-blur rounded-lg p-3">
-                        <p class="text-sm opacity-90">Oggi</p>
-                        <p class="text-3xl font-bold" id="orders-stat-today">0</p>
-                    </div>
-                    <div class="bg-white/20 backdrop-blur rounded-lg p-3">
-                        <p class="text-sm opacity-90">In attesa</p>
-                        <p class="text-3xl font-bold" id="orders-stat-pending">0</p>
-                    </div>
-                    <div class="bg-white/20 backdrop-blur rounded-lg p-3">
-                        <p class="text-sm opacity-90">In prep.</p>
-                        <p class="text-3xl font-bold" id="orders-stat-preparation">0</p>
-                    </div>
-                    <div class="bg-white/20 backdrop-blur rounded-lg p-3">
-                        <p class="text-sm opacity-90">Pronti</p>
-                        <p class="text-3xl font-bold" id="orders-stat-ready">0</p>
-                    </div>
-                </div>
-            </div>
-
             <!-- Azioni Rapide -->
-            <div class="flex justify-between items-center mb-6">
+            <div class="flex justify-between items-center mb-3">
                 <h3 class="text-xl font-bold">Ordini</h3>
                 <button onclick="app.openNewOrderModal()"
-                    class="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 font-bold shadow-lg">
+                    class="text-white px-5 py-3 rounded-lg font-bold shadow-lg" style="background:#563522;">
                     ➕ Nuovo Ordine
                 </button>
+            </div>
+
+            <!-- Riepilogo numeri (riga bassa) -->
+            <div class="grid grid-cols-4 text-center rounded-xl py-2 mb-4" style="background:#fdf1de; color:#563522;">
+                <div><p class="text-xs">Oggi</p><p class="text-xl font-bold" id="orders-stat-today">0</p></div>
+                <div><p class="text-xs">In attesa</p><p class="text-xl font-bold" id="orders-stat-pending">0</p></div>
+                <div><p class="text-xs">In prep.</p><p class="text-xl font-bold" id="orders-stat-preparation">0</p></div>
+                <div><p class="text-xs">Pronti</p><p class="text-xl font-bold" id="orders-stat-ready">0</p></div>
             </div>
 
             <!-- Filtri per Stato -->
@@ -1979,29 +1963,29 @@
     <!-- ========================================== -->
 
     <!-- 1. Configurazioni -->
-    <script src="js/config.js?v=1003"></script>
+    <script src="js/config.js?v=1004"></script>
 
     <!-- 2. Utility -->
-    <script src="js/utils.js?v=1003"></script>
+    <script src="js/utils.js?v=1004"></script>
 
     <!-- 3. Storage -->
-    <script src="js/storage.js?v=1003"></script>
+    <script src="js/storage.js?v=1004"></script>
 
     <!-- 4. Moduli -->
-    <script src="js/modules/customers.js?v=1003"></script>
-    <script src="js/modules/products.js?v=1003"></script>
-    <script src="js/modules/orders.js?v=1003"></script>
+    <script src="js/modules/customers.js?v=1004"></script>
+    <script src="js/modules/products.js?v=1004"></script>
+    <script src="js/modules/orders.js?v=1004"></script>
     <script src="js/modules/fidelity.js"></script>
     <script src="js/modules/coupons.js"></script>
     <script src="js/modules/settings.js"></script>
     <script src="js/modules/stats.js"></script>
     <script src="js/modules/qr.js"></script>
-    <script src="js/modules/whatsapp.js?v=1003"></script>
+    <script src="js/modules/whatsapp.js?v=1004"></script>
     <script src="js/test-data.js"></script>
 
     <!-- 5. App Principale (deve essere l'ultimo!) -->
     <script src="js/modules/auth.js"></script>
-    <script src="js/app.js?v=1003"></script>
+    <script src="js/app.js?v=1004"></script>
 </body>
 
 </html>
