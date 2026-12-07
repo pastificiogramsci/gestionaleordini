@@ -220,6 +220,9 @@ const App = {
         // Impostazioni condivise (bollini / coupon online attivi o sospesi)
         await SettingsModule.init();
 
+        // Indicatore "sincronizzato" in alto
+        this.avviaIndicatoreSync();
+
         // Inizializza solo QRModule che non carica dati
         if (QRModule) QRModule.init();
 
@@ -371,6 +374,10 @@ const App = {
             case 'coupon':
                 this.loadCoupons();
                 break;
+            case 'statistiche':
+                this.loadDashboard();
+                this.populateProductFilter();
+                break;
         }
     },
 
@@ -424,12 +431,124 @@ const App = {
 
         // Aggiorna cards statistiche
         this.updateStatsCards(stats);
+        this.aggiornaOggi();
 
         // Carica ordini recenti
         if (OrdersModule) {
             const recentOrders = OrdersModule.getAllOrders('recent').slice(0, 5);
             this.displayRecentOrders(recentOrders);
         }
+    },
+
+    // ==========================================
+    // BLOCCO "OGGI" DELLA HOME
+    // ==========================================
+
+    aggiornaOggi() {
+        const oggi = Utils.today();
+        const dom = new Date(); dom.setDate(dom.getDate() + 1);
+        const domani = Utils.today(dom);
+        const lista = OrdersModule.lista();
+        const aperto = o => o.status !== 'delivered' && o.status !== 'cancelled';
+
+        const inRitardo = lista.filter(o => aperto(o) && o.deliveryDate && o.deliveryDate < oggi);
+        const oggiAperti = lista.filter(o => aperto(o) && o.deliveryDate === oggi);
+        const daPreparare = oggiAperti.filter(o => o.status === 'pending' || o.status === 'in_preparation' || o.status === 'confirmed').length;
+        const pronti = oggiAperti.filter(o => o.status === 'ready').length;
+
+        this.updateElement('oggi-da-consegnare', oggiAperti.length);
+        this.updateElement('oggi-dettaglio', oggiAperti.length ? `${daPreparare} da preparare · ${pronti} pronti` : 'Niente da consegnare');
+        this.updateElement('domani-n', lista.filter(o => aperto(o) && o.deliveryDate === domani).length);
+        this.updateElement('oggi-consegnati', lista.filter(o => o.status === 'delivered' && o.deliveryDate === oggi).length);
+
+        const box = document.getElementById('oggi-ritardo');
+        if (box) {
+            box.textContent = inRitardo.length
+                ? `⚠️ ${inRitardo.length} ${inRitardo.length === 1 ? 'ordine' : 'ordini'} di giorni passati non ancora consegnat${inRitardo.length === 1 ? 'o' : 'i'} — tocca per vederli`
+                : '';
+            box.classList.toggle('hidden', !inRitardo.length);
+        }
+    },
+
+    // Dalla Home apre gli ordini già filtrati
+    vaiAgliOrdini(dove) {
+        const oggi = Utils.today();
+        const d = new Date();
+        d.setDate(d.getDate() + 1);
+        const domani = Utils.today(d);
+        d.setDate(d.getDate() - 2);
+        const ieri = Utils.today(d);
+
+        this.switchTab('orders');
+
+        let stato = 'active', da = '', a = '';
+        if (dove === 'today') { da = a = oggi; }
+        else if (dove === 'tomorrow') { da = a = domani; }
+        else if (dove === 'delivered-today') { stato = 'delivered'; da = a = oggi; }
+        else if (dove === 'late') { a = ieri; }
+
+        document.getElementById('order-customer-filter').value = '';
+        document.getElementById('order-date-from').value = da;
+        document.getElementById('order-date-to').value = a;
+        this.currentOrderFilter = stato;
+        this.applyOrderFilters();
+    },
+
+    // ==========================================
+    // STATO DELLA SINCRONIZZAZIONE (in alto)
+    // ==========================================
+
+    mostraStatoSync(stato, avviso = false) {
+        const el = document.getElementById('sync-stato');
+        if (!el) return;
+        const ora = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+        const testi = {
+            ok: [`✅ Sincronizzato ${ora}`, 'bg-green-500/40'],
+            lavoro: ['⏳ Sincronizzo...', 'bg-white/20'],
+            errore: ['⚠️ Non sincronizzato', 'bg-red-500/70'],
+            offline: ['⚠️ Senza internet', 'bg-red-500/70'],
+            locale: ['📴 Solo su questo dispositivo', 'bg-orange-500/60']
+        };
+        const [testo, colore] = testi[stato] || testi.lavoro;
+        el.textContent = testo;
+        el.className = `text-xs sm:text-sm px-2 py-1 rounded-lg ${colore}`;
+        if (avviso && stato === 'errore') {
+            Utils.showToast("⚠️ Salvataggio su Dropbox non riuscito: i dati sono solo su questo dispositivo. Riprova tra poco.", "error");
+        }
+    },
+
+    avviaIndicatoreSync() {
+        this.mostraStatoSync(Storage.dropboxClient ? 'ok' : 'locale');
+        if (this._syncListeners) return;
+        this._syncListeners = true;
+        window.addEventListener('offline', () => Storage.statoSync('offline'));
+        window.addEventListener('online', () => {
+            Storage.statoSync('lavoro');
+            if (Storage.aggiornamentoAutomatico) Storage.aggiornamentoAutomatico();
+        });
+    },
+
+    // Scorciatoie per la data del nuovo ordine
+    rendiScorciatoieData() {
+        const box = document.getElementById('order-date-chips');
+        if (!box) return;
+        const nomi = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
+        const voci = [];
+        const giorno = n => { const x = new Date(); x.setDate(x.getDate() + n); return x; };
+        voci.push(['Oggi', giorno(0)]);
+        voci.push(['Domani', giorno(1)]);
+        voci.push(['Dopodomani', giorno(2)]);
+        const aSabato = ((6 - new Date().getDay() + 7) % 7) || 7;
+        if (aSabato > 2) voci.push(['Sabato', giorno(aSabato)]);
+        const aDomenica = ((0 - new Date().getDay() + 7) % 7) || 7;
+        if (aDomenica > 2 && aDomenica !== aSabato) voci.push(['Domenica', giorno(aDomenica)]);
+
+        box.innerHTML = voci.map(([nome, data]) => {
+            const iso = Utils.today(data);
+            const breve = `${String(data.getDate()).padStart(2, '0')}/${String(data.getMonth() + 1).padStart(2, '0')}`;
+            return `<button type="button" onclick="document.getElementById('order-delivery-date').value='${iso}'"
+                class="px-3 py-2 rounded-full bg-green-100 text-green-800 text-sm font-bold hover:bg-green-200">${nome} <span class="font-normal">${breve}</span></button>`;
+        }).join('');
     },
 
     updateStatsCards(stats) {
@@ -2263,11 +2382,11 @@ const App = {
                                 </div>
                             
                                 <div class="flex gap-2 mt-3">
-                                    ${o.status === 'pending' ? `<button onclick="event.stopPropagation(); OrdersModule.changeOrderStatus('${o.id}', 'in_preparation'); app.loadOrders(); app.loadDashboard()" class="text-xs px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700">✓ Conferma</button>` : ''}
+                                    ${o.status === 'pending' ? `<button onclick="event.stopPropagation(); OrdersModule.changeOrderStatus('${o.id}', 'in_preparation'); app.loadOrders(); app.loadDashboard()" class="text-sm px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">✓ Conferma</button>` : ''}
                                     
                                     ${o.status === 'confirmed' || o.status === 'in_preparation' ? `<button onclick="event.stopPropagation(); app.markOrderAsReady('${o.id}')" class="text-xs px-3 py-1 bg-green-600 text-white rounded hover:bg-green-700">✓ Pronto</button>` : ''}
                                     
-                                    ${o.status === 'ready' ? `<button onclick="event.stopPropagation(); OrdersModule.changeOrderStatus('${o.id}', 'delivered'); app.loadOrders(); app.loadDashboard()" class="text-xs px-3 py-1 bg-gray-600 text-white rounded hover:bg-gray-700">✓ Consegnato</button>` : ''}
+                                    ${o.status === 'ready' ? `<button onclick="event.stopPropagation(); OrdersModule.changeOrderStatus('${o.id}', 'delivered'); app.loadOrders(); app.loadDashboard()" class="text-sm px-4 py-2 bg-gray-600 text-white rounded hover:bg-gray-700">✓ Consegnato</button>` : ''}
                                     
                                     ${o.status === 'delivered' ? `<button onclick="event.stopPropagation(); app.undoDelivery('${o.id}')" class="text-xs px-3 py-1 bg-orange-600 text-white rounded hover:bg-orange-700">↩️ Annulla consegna</button>` : ''}
                                     
@@ -2682,6 +2801,7 @@ const App = {
         document.getElementById('order-customer-list').classList.add('hidden');
         document.getElementById('order-delivery-date').value = Utils.today();
         document.getElementById('order-delivery-time').value = '';
+        this.rendiScorciatoieData();
         document.getElementById('order-notes').value = '';
         document.getElementById('order-deposit').value = '';
         document.getElementById('order-deposit-paid').checked = false;
