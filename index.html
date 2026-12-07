@@ -391,6 +391,17 @@
     <style>
         /* Più facile da usare col dito (telefono e tablet) */
         button, a, label, select { touch-action: manipulation; }
+        /* Intestazione color panna con il logo: grande nella Home, bassa nelle altre schede */
+        #app-header { background: #fdf1de; border-bottom: 1px solid #ecd5b0; padding: 5px 0; }
+        #header-riga { display: flex; align-items: center; justify-content: space-between; }
+        #header-logo { width: 36px; height: 36px; border-radius: 50%; }
+        #header-azioni { display: flex; align-items: center; gap: 5px; }
+        #header-azioni button { min-height: 0 !important; padding: 3px 8px; font-size: 11px; font-weight: 500; }
+        #app-header.home { padding: 6px 0 10px; }
+        #app-header.home #header-riga { flex-direction: column-reverse; align-items: center; }
+        #app-header.home #header-azioni { align-self: flex-end; }
+        #app-header.home #header-logo { width: 84px; height: 84px; margin-top: -4px; }
+        .tab-btn.active { border-color: #563522 !important; color: #563522 !important; font-weight: 500; }
         @media (max-width: 1024px) {
             button { min-height: 44px; }
             input, select, textarea { min-height: 44px; font-size: 16px; }
@@ -439,14 +450,13 @@
     </div>
 
     <!-- Header -->
-    <header class="bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-lg sticky top-0 z-40">
-        <div class="max-w-7xl mx-auto px-4 py-4">
-            <div class="flex items-center justify-between">
-                <h1 class="text-2xl font-bold">🍝 Pastificio Gramsci</h1>
-                <div class="flex items-center gap-2">
-                    <span id="sync-stato" class="text-xs sm:text-sm bg-white/20 px-2 py-1 rounded-lg">⏳ Controllo...</span>
-                    <button onclick="app.syncWithDropbox()"
-                        class="bg-white/20 hover:bg-white/30 px-3 py-2 rounded-lg text-sm">
+    <header id="app-header" class="home">
+        <div class="max-w-7xl mx-auto px-3">
+            <div id="header-riga">
+                <img id="header-logo" src="img/logo.jpg" alt="Pastificio Gramsci">
+                <div id="header-azioni">
+                    <span id="sync-stato" class="text-[10px] px-2 py-1 rounded-lg bg-orange-100 text-[#563522]">⏳ Controllo...</span>
+                    <button onclick="app.syncWithDropbox()" class="rounded-lg bg-orange-100 text-[#563522] hover:bg-orange-200">
                         🔄 Sync
                     </button>
                 </div>
@@ -455,7 +465,7 @@
     </header>
 
     <!-- Navigation Tabs -->
-    <nav class="bg-white shadow-sm sticky top-16 z-30">
+    <nav class="bg-white shadow-sm sticky top-0 z-30">
         <div class="max-w-7xl mx-auto px-4">
             <div class="flex overflow-x-auto space-x-4">
                 <button class="tab-btn px-4 py-3 flex-1 md:flex-none text-center border-b-2 border-transparent whitespace-nowrap active"
@@ -509,17 +519,15 @@
         <!-- Dashboard Tab -->
         <div id="dashboard-content" class="tab-content">
 
-            <!-- Header -->
-            <div class="bg-gradient-to-r from-blue-600 to-purple-600 text-white p-6 rounded-lg shadow-lg mb-6">
-                <h1 class="text-3xl font-bold flex items-center">
-                    📋 Gestionale Ordini
-                </h1>
-                <p class="text-sm opacity-90 mt-1">Pastificio Gramsci</p>
+            <!-- Saluto -->
+            <div class="mb-5">
+                <h1 class="text-2xl font-bold text-gray-800" id="home-saluto">Buongiorno 👋</h1>
+                <p class="text-gray-500" id="home-data"></p>
             </div>
 
             <!-- Oggi -->
             <div class="mb-6">
-                <h2 class="text-xl font-bold mb-3">📅 Oggi</h2>
+                <h2 class="text-lg font-bold mb-3 text-gray-700">📅 Oggi</h2>
 
                 <button id="oggi-ritardo" onclick="app.vaiAgliOrdini('late')"
                     class="hidden w-full text-left bg-red-100 border-2 border-red-400 text-red-800 font-bold p-4 rounded-xl mb-3">
