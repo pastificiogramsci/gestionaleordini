@@ -407,6 +407,7 @@
         #app-header.home #sync-btn { position: absolute; top: 0; right: 0; }
         #sync-avviso { background: #dc2626; color: #fff; font-size: 13px; font-weight: 700; text-align: center; padding: 8px 12px; cursor: pointer; }
         #sync-avviso.arancio { background: #ea580c; }
+        body:has(.modal:not(.hidden)) #floating-buttons, body:has(.modal-overlay) #floating-buttons { display: none !important; }
         .campo-errore { border-color: #dc2626 !important; box-shadow: 0 0 0 3px #fecaca; }
         .tab-btn.active { border-color: #563522 !important; color: #563522 !important; font-weight: 500; }
         @media (max-width: 1024px) {
@@ -1033,14 +1034,15 @@
         <!-- Modal Nuovo Ordine -->
         <div id="new-order-modal"
             class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center p-2 sm:p-4 z-50 hidden">
-            <div class="rounded-xl shadow-2xl w-full max-w-4xl max-h-[95vh] overflow-y-auto" style="background:#f9dcb1;">
+            <div class="rounded-xl shadow-2xl w-full max-w-4xl overflow-y-auto" style="background:#f9dcb1; max-height:calc(100vh - 16px); max-height:calc(100dvh - 16px);">
 
                 <!-- Intestazione bassa -->
                 <div class="sticky top-0 z-20 flex items-center justify-between px-4 py-2 rounded-t-xl"
                     style="background:#fdf1de; border-bottom:1px solid #ecd5b0;">
-                    <h3 class="text-lg font-bold" style="color:#563522;">📦 Nuovo Ordine</h3>
+                    <span style="width:32px;"></span>
+                    <h3 class="text-lg font-bold text-center flex-1" style="color:#563522;">📦 Nuovo Ordine</h3>
                     <button type="button" onclick="app.closeModal('new-order-modal')" aria-label="Chiudi"
-                        class="text-2xl px-2" style="color:#563522; min-height:0;">✕</button>
+                        class="text-2xl px-2" style="color:#563522; min-height:0; width:32px;">✕</button>
                 </div>
 
                 <div class="p-3">
@@ -1268,12 +1270,13 @@
         <!-- Modal Nuovo Cliente -->
         <div id="new-customer-modal"
             class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center p-2 sm:p-4 z-50 hidden">
-            <div class="rounded-xl shadow-2xl w-full max-w-2xl max-h-[95vh] overflow-y-auto" style="background:#f9dcb1;">
+            <div class="rounded-xl shadow-2xl w-full max-w-2xl overflow-y-auto" style="background:#f9dcb1; max-height:calc(100vh - 16px); max-height:calc(100dvh - 16px);">
                 <div class="flex items-center justify-between px-4 py-2 rounded-t-xl"
                     style="background:#fdf1de; border-bottom:1px solid #ecd5b0;">
-                    <h3 class="text-lg font-bold" style="color:#563522;">👤 Nuovo Cliente</h3>
+                    <span style="width:32px;"></span>
+                    <h3 class="text-lg font-bold text-center flex-1" style="color:#563522;">👤 Nuovo Cliente</h3>
                     <button type="button" onclick="app.closeModal('new-customer-modal')" aria-label="Chiudi"
-                        class="text-2xl px-2" style="color:#563522; min-height:0;">✕</button>
+                        class="text-2xl px-2" style="color:#563522; min-height:0; width:32px;">✕</button>
                 </div>
 
                 <form onsubmit="app.saveCustomer(event)" class="p-3">
@@ -1958,7 +1961,7 @@
     </main>
 
     <!-- Floating Buttons -->
-    <div id="floating-buttons" class="fixed bottom-6 left-0 right-0 flex justify-center px-6 z-50"
+    <div id="floating-buttons" class="fixed bottom-6 left-0 right-0 flex justify-center px-6 z-40"
         style="pointer-events: none; display: none;">
         <!-- Home Button -->
         <button onclick="app.switchTab('dashboard')"
