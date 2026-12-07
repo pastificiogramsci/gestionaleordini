@@ -201,6 +201,12 @@ const OrdersModule = {
             return null;
         }
 
+        // Già consegnato: un secondo tocco non deve dare di nuovo bollini, coupon e messaggi
+        if (newStatus === this.ORDER_STATUS.DELIVERED && order.status === this.ORDER_STATUS.DELIVERED) {
+            console.log('⏭️ Ordine già consegnato, nessuna azione ripetuta');
+            return order;
+        }
+
         order.status = newStatus;
         order.updatedAt = new Date().toISOString();
 
