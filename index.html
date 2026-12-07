@@ -393,16 +393,20 @@
         button, a, label, select { touch-action: manipulation; }
         /* Intestazione color panna con il logo: grande nella Home, bassa nelle altre schede */
         #app-header { background: #fdf1de; border-bottom: 1px solid #ecd5b0; padding: 5px 0; }
-        #header-riga { display: flex; align-items: center; justify-content: space-between; }
+        #header-riga { position: relative; display: flex; align-items: center; justify-content: space-between; }
         #header-logo { width: 36px; height: 36px; border-radius: 50%; }
-        #header-azioni { display: flex; align-items: center; gap: 5px; }
-        #header-azioni button { min-height: 0 !important; padding: 3px 8px; font-size: 11px; font-weight: 500; }
-        #app-header.home { padding: 6px 0 10px; }
-        #app-header.home #header-riga { flex-direction: column-reverse; align-items: center; }
-        #app-header.home #header-azioni { align-self: flex-end; }
-        #app-header.home #header-logo { width: 84px; height: 84px; margin-top: 6px; flex-shrink: 0; }
-        #header-azioni, #header-azioni span, #header-azioni button { white-space: nowrap; }
-        #app-header.home #header-azioni { position: static; }
+        #sync-btn { position: relative; width: 34px; height: 34px; border-radius: 50%; background: #f6e0bb; display: flex; align-items: center; justify-content: center; font-size: 15px; padding: 0; min-height: 0 !important; }
+        #sync-pallino { position: absolute; top: 1px; right: 1px; width: 10px; height: 10px; border-radius: 50%; background: #16a34a; border: 1.5px solid #fdf1de; }
+        #sync-pallino.lavoro { background: #f59e0b; animation: pulsa 1s infinite; }
+        #sync-pallino.problema { background: #dc2626; animation: pulsa 1s infinite; }
+        #sync-btn.problema { background: #fecaca; }
+        @keyframes pulsa { 50% { opacity: 0.35; } }
+        #app-header.home { padding: 8px 0 10px; }
+        #app-header.home #header-riga { justify-content: center; }
+        #app-header.home #header-logo { width: 84px; height: 84px; }
+        #app-header.home #sync-btn { position: absolute; top: 0; right: 0; }
+        #sync-avviso { background: #dc2626; color: #fff; font-size: 13px; font-weight: 700; text-align: center; padding: 8px 12px; cursor: pointer; }
+        #sync-avviso.arancio { background: #ea580c; }
         .tab-btn.active { border-color: #563522 !important; color: #563522 !important; font-weight: 500; }
         @media (max-width: 1024px) {
             button { min-height: 44px; }
@@ -412,7 +416,7 @@
     </style>
 </head>
 
-<body class="bg-gray-50">
+<body class="bg-gray-50" style="background:#f9dcb1;">
 
     <!-- Loader Iniziale -->
     <div id="app-loader" class="fixed inset-0 bg-white z-50 flex items-center justify-center">
@@ -456,18 +460,19 @@
         <div class="max-w-7xl mx-auto px-3">
             <div id="header-riga">
                 <img id="header-logo" src="img/logo.jpg" alt="Pastificio Gramsci">
-                <div id="header-azioni">
-                    <span id="sync-stato" class="text-[10px] px-2 py-1 rounded-lg bg-orange-100 text-[#563522]">⏳ Controllo...</span>
-                    <button onclick="app.syncWithDropbox()" class="rounded-lg bg-orange-100 text-[#563522] hover:bg-orange-200">
-                        🔄 Sync
-                    </button>
-                </div>
+                <button id="sync-btn" onclick="app.syncWithDropbox()" aria-label="Sincronizza" title="Sincronizza">
+                    🔄<span id="sync-pallino"></span>
+                </button>
             </div>
         </div>
     </header>
 
     <!-- Navigation Tabs -->
     <nav class="bg-white shadow-sm sticky top-0 z-30">
+        <div id="sync-avviso" class="hidden" onclick="app.syncWithDropbox()" role="alert">
+            <span id="sync-stato">⏳ Controllo...</span>
+            <span class="font-normal"> · tocca per riprovare</span>
+        </div>
         <div class="max-w-7xl mx-auto px-4">
             <div class="flex overflow-x-auto space-x-4">
                 <button class="tab-btn px-4 py-3 flex-1 md:flex-none text-center border-b-2 border-transparent whitespace-nowrap active"
@@ -521,47 +526,42 @@
         <!-- Dashboard Tab -->
         <div id="dashboard-content" class="tab-content">
 
-            <!-- Saluto -->
-            <div class="mb-5">
-                <h1 class="text-2xl font-bold text-gray-800" id="home-saluto">Buongiorno 👋</h1>
-                <p class="text-gray-500" id="home-data"></p>
-            </div>
+            <!-- Data e ora -->
+            <p id="home-data" class="text-center text-base font-bold mb-4" style="color:#563522;"></p>
 
             <!-- Oggi -->
             <div class="mb-6">
-                <h2 class="text-lg font-bold mb-3 text-gray-700">📅 Oggi</h2>
-
                 <button id="oggi-ritardo" onclick="app.vaiAgliOrdini('late')"
-                    class="hidden w-full text-left bg-red-100 border-2 border-red-400 text-red-800 font-bold p-4 rounded-xl mb-3">
+                    class="hidden w-full text-center bg-red-100 border-2 border-red-400 text-red-800 font-bold p-4 rounded-xl mb-3">
                 </button>
 
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <button onclick="app.vaiAgliOrdini('today')"
-                        class="text-left bg-gradient-to-br from-blue-50 to-blue-100 border-2 border-blue-300 p-4 rounded-xl hover:shadow-lg transition">
-                        <div class="text-sm font-medium text-gray-700">📦 Da consegnare oggi</div>
-                        <div class="text-4xl font-bold text-blue-600" id="oggi-da-consegnare">0</div>
-                        <div class="text-sm text-gray-600 mt-1" id="oggi-dettaglio"></div>
-                    </button>
+                <button onclick="app.vaiAgliOrdini('today')"
+                    class="w-full text-center bg-orange-100 border-2 border-orange-400 p-4 rounded-xl hover:shadow-lg transition mb-3 block">
+                    <div class="text-sm font-medium text-orange-900">📦 Da consegnare oggi</div>
+                    <div class="text-4xl font-bold text-orange-700" id="oggi-da-consegnare">0</div>
+                    <div class="text-sm text-orange-900 mt-1" id="oggi-dettaglio"></div>
+                </button>
 
+                <div class="grid grid-cols-2 gap-3">
                     <button onclick="app.vaiAgliOrdini('tomorrow')"
-                        class="text-left bg-gradient-to-br from-purple-50 to-purple-100 border-2 border-purple-300 p-4 rounded-xl hover:shadow-lg transition">
-                        <div class="text-sm font-medium text-gray-700">🗓️ Domani</div>
-                        <div class="text-4xl font-bold text-purple-600" id="domani-n">0</div>
-                        <div class="text-sm text-gray-600 mt-1">ordini da consegnare</div>
+                        class="text-center bg-blue-100 border-2 border-blue-400 p-3 rounded-xl hover:shadow-lg transition">
+                        <div class="text-sm font-medium text-blue-900">🗓️ Domani</div>
+                        <div class="text-4xl font-bold text-blue-700" id="domani-n">0</div>
+                        <div class="text-sm text-blue-900 mt-1">ordini</div>
                     </button>
 
                     <button onclick="app.vaiAgliOrdini('delivered-today')"
-                        class="text-left bg-gradient-to-br from-green-50 to-green-100 border-2 border-green-300 p-4 rounded-xl hover:shadow-lg transition">
-                        <div class="text-sm font-medium text-gray-700">✅ Già consegnati oggi</div>
-                        <div class="text-4xl font-bold text-green-600" id="oggi-consegnati">0</div>
-                        <div class="text-sm text-gray-600 mt-1">ordini</div>
+                        class="text-center bg-green-100 border-2 border-green-400 p-3 rounded-xl hover:shadow-lg transition">
+                        <div class="text-sm font-medium text-green-900">✅ Già consegnati</div>
+                        <div class="text-4xl font-bold text-green-700" id="oggi-consegnati">0</div>
+                        <div class="text-sm text-green-900 mt-1">ordini</div>
                     </button>
                 </div>
             </div>
 
             <!-- Azioni Rapide -->
             <div class="mb-6">
-                <h2 class="text-xl font-bold mb-4 flex items-center">⚡ Azioni Rapide</h2>
+                <h2 class="text-lg font-bold mb-3 text-center" style="color:#563522;">⚡ Azioni rapide</h2>
                 <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
                     <button onclick="app.switchTab('fidelity')"
                         class="bg-gradient-to-br from-pink-500 to-pink-600 text-white p-5 rounded-xl shadow-lg hover:shadow-xl transition flex flex-col items-center gap-2">
