@@ -16,7 +16,8 @@ const WhatsAppModule = {
         }
     },
 
-    sendWelcomeMessage(customer, withCard = true) {
+    // Messaggio di benvenuto al programma fidelity (solo testo, niente tessera da allegare)
+    sendWelcomeMessage(customer) {
         const phone = this.formatPhone(customer.phone);
         if (!phone) {
             Utils.showToast("Numero telefono non valido", "error");
@@ -33,36 +34,13 @@ Come funziona:
 - Ogni 20€ di spesa = 1 bollino ⭐
 - Ogni 10 bollini = 1 premio 🎁
 
-Ti ho appena inviato la tua tessera digitale! 
-Salvala sul telefono e mostrala ad ogni acquisto per accumulare punti.
+Non devi portare nessuna tessera: quando passi da noi basta dirci il tuo nome e i bollini li segniamo noi. Ti avvisiamo qui su WhatsApp ogni volta che ne guadagni! 📲
 
 Grazie per averci scelto! 😊
 
 _Pastificio Gramsci_`;
 
-        if (withCard) {
-            QRModule.generateFidelityQR(customer.id, (blob) => {
-                if (blob) {
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    const fileName = this.getDisplayName(customer).replace(/\s+/g, '-');
-                    a.download = `tessera-${fileName}.png`;
-                    a.click();
-                    URL.revokeObjectURL(url);
-
-                    setTimeout(() => {
-                        this.openWhatsApp(phone, message);
-                    }, 1000);
-
-                    Utils.showToast("✅ Tessera scaricata! Mandala su WhatsApp", "success");
-                } else {
-                    this.openWhatsApp(phone, message);
-                }
-            });
-        } else {
-            this.openWhatsApp(phone, message);
-        }
+        this.openWhatsApp(phone, message);
     },
 
     sendStampsNotification(customer, stampsAdded, currentStamps, stampsNeeded, availableRewards = 0) {
@@ -87,7 +65,7 @@ Ciao ${displayName}!
 
 Hai appena guadagnato ${availableRewards} premio/i! 🎁
 
-📊 Stato tessera:
+📊 Stato bollini:
 - Bollini attuali: ${currentStamps}
 - Mancano ${stampsNeeded} bollini al prossimo premio
 
@@ -99,7 +77,7 @@ _Pastificio Gramsci_`;
 
 Ti abbiamo appena aggiunto ${stampsAdded} bollini! ${stars}
 
-📊 Stato tessera:
+📊 Stato bollini:
 - Bollini attuali: ${currentStamps}
 - Mancano ${stampsNeeded} bollini al prossimo premio`;
 
@@ -273,6 +251,10 @@ _Pastificio Gramsci_`;
     },
 
     sendCouponMessage(customer, coupon) {
+        if (!SettingsModule.couponsAttivi()) {
+            Utils.showToast("⏸️ Invio coupon online sospeso (Impostazioni → Fidelity e Coupon)", "info");
+            return;
+        }
         const phone = this.formatPhone(customer.phone);
         if (!phone) return;
 
