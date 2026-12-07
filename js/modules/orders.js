@@ -228,12 +228,15 @@ const OrdersModule = {
         // Fidelity - SOLO se NON c'è campagna coupon attiva
         let bolliniConsegna = null;
         if (newStatus === this.ORDER_STATUS.DELIVERED && FidelityModule) {
-            const hasCouponCampaign = CouponsModule.campaigns.some(c =>
+            // Con i coupon online sospesi (si danno cartacei) una campagna non blocca i bollini
+            const hasCouponCampaign = SettingsModule.couponsAttivi() && CouponsModule.campaigns.some(c =>
                 c.active &&
                 this.isDateInCampaign(order.deliveryDate, c)
             );
 
-            if (!hasCouponCampaign) {
+            if (!SettingsModule.stampsAttivi()) {
+                console.log('⏸️ Raccolta bollini sospesa - bollini non assegnati');
+            } else if (!hasCouponCampaign) {
                 const stampsToAdd = Math.floor(order.totalAmount / 20);
                 if (stampsToAdd > 0) {
                     // I bollini finiscono dentro al messaggio di consegna (un solo messaggio al cliente)
@@ -255,7 +258,7 @@ const OrdersModule = {
         // Assegna coupon automaticamente se consegna rientra in campagna attiva
         let couponAssigned = false;
 
-        if (newStatus === this.ORDER_STATUS.DELIVERED && CouponsModule) {
+        if (newStatus === this.ORDER_STATUS.DELIVERED && CouponsModule && SettingsModule.couponsAttivi()) {
             const activeCampaign = CouponsModule.campaigns.find(c =>
                 c.active && this.isDateInCampaign(order.deliveryDate, c)
             );
