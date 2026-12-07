@@ -232,7 +232,7 @@ const CouponsModule = {
 
     // Registra acquisto in negozio e assegna coupon se c'è campagna attiva
     registerWalkInPurchase(customerId) {
-        const today = new Date().toISOString().split('T')[0];
+        const today = Utils.today();
 
         // Trova campagna attiva per oggi
         const activeCampaign = this.campaigns.find(c => {
