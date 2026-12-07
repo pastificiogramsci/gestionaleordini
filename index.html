@@ -766,7 +766,7 @@
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
                     <div>
                         <label class="block text-xs text-gray-600 mb-1">🔍 Cliente</label>
-                        <input type="text" id="order-customer-filter" placeholder="Nome o cognome..."
+                        <input type="text" id="order-customer-filter" placeholder="Nome, telefono o n. ordine..."
                             class="w-full px-3 py-2 border rounded text-sm" oninput="app.applyOrderFilters()">
                     </div>
                     <div>
@@ -801,43 +801,70 @@
                 <p id="orders-filter-summary" class="text-sm text-gray-600 mt-3"></p>
             </div>
 
-            <!-- Filtro Prodotto -->
+            <!-- Vendite per prodotto -->
             <div class="bg-gradient-to-r from-blue-500 to-purple-500 text-white rounded-lg shadow-lg p-4 mb-6">
-                <details>
-                    <summary class="font-bold cursor-pointer mb-3 text-lg">🔍 Filtro Prodotto per Periodo</summary>
-                    <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mt-3">
-                        <div>
-                            <label class="block text-sm font-bold mb-1">Prodotto</label>
-                            <select id="product-filter-select" class="w-full px-3 py-2 border rounded text-gray-800">
-                                <option value="">Seleziona prodotto...</option>
-                            </select>
+                <details id="vendite-box">
+                    <summary class="font-bold cursor-pointer text-lg">📊 Vendite per prodotto e periodo</summary>
+                    <div class="bg-white text-gray-800 rounded-lg p-4 mt-3">
+                        <p class="text-xs text-gray-500 mb-2">1) Scegli il periodo (data di consegna)</p>
+                        <div class="flex flex-wrap gap-2 mb-2">
+                            <button onclick="app.setVenditePeriodo('today')" class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-sm font-bold">Oggi</button>
+                            <button onclick="app.setVenditePeriodo('week')" class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-sm font-bold">Questa settimana</button>
+                            <button onclick="app.setVenditePeriodo('lastweek')" class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-sm font-bold">Settimana scorsa</button>
+                            <button onclick="app.setVenditePeriodo('month')" class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-sm font-bold">Questo mese</button>
+                            <button onclick="app.setVenditePeriodo('lastmonth')" class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-sm font-bold">Mese scorso</button>
+                            <button onclick="app.setVenditePeriodo('days30')" class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-sm font-bold">Ultimi 30 giorni</button>
                         </div>
-                        <div>
-                            <label class="block text-sm font-bold mb-1">Data Inizio</label>
-                            <input type="date" id="product-filter-start"
-                                class="w-full px-3 py-2 border rounded text-gray-800">
+                        <div class="grid grid-cols-2 gap-3 mb-4">
+                            <div>
+                                <label class="block text-xs text-gray-600 mb-1">Dal</label>
+                                <input type="date" id="product-filter-start" class="w-full px-3 py-2 border rounded" onchange="app.calcolaVendite()">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-gray-600 mb-1">Al</label>
+                                <input type="date" id="product-filter-end" class="w-full px-3 py-2 border rounded" onchange="app.calcolaVendite()">
+                            </div>
                         </div>
-                        <div>
-                            <label class="block text-sm font-bold mb-1">Data Fine</label>
-                            <input type="date" id="product-filter-end"
-                                class="w-full px-3 py-2 border rounded text-gray-800">
+
+                        <p class="text-xs text-gray-500 mb-1">2) Scegli i prodotti (se non ne scegli nessuno, vedi tutti)</p>
+                        <input type="text" id="vendite-cerca" placeholder="🔍 Cerca prodotto..." oninput="app.filtraListaVendite()"
+                            class="w-full px-3 py-2 border rounded mb-2 text-sm">
+                        <div class="flex flex-wrap gap-2 mb-2">
+                            <button onclick="app.selezionaProdottiVendite('visibili')" class="px-3 py-1 rounded bg-gray-100 text-sm font-bold">Seleziona quelli che vedo</button>
+                            <button onclick="app.selezionaProdottiVendite('nessuno')" class="px-3 py-1 rounded bg-gray-100 text-sm font-bold">Deseleziona tutti</button>
                         </div>
-                        <div class="flex items-end">
-                            <button onclick="app.applyProductFilter()"
-                                class="w-full bg-white text-blue-600 px-4 py-2 rounded hover:bg-gray-100 font-bold">
-                                📊 Calcola
-                            </button>
-                        </div>
-                    </div>
-                    <div id="product-filter-result" class="mt-4 hidden">
-                        <div class="bg-white text-gray-800 rounded-lg p-4">
-                            <h4 class="font-bold text-lg mb-2" id="product-result-title"></h4>
-                            <p class="text-3xl font-bold text-blue-600 mb-2" id="product-result-quantity"></p>
-                            <p class="text-sm text-gray-600 mb-3" id="product-result-orders"></p>
-                            <button onclick="app.showProductOrders()"
-                                class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 text-sm font-bold">
-                                📋 Vedi Ordini
-                            </button>
+                        <div id="vendite-categorie" class="flex flex-wrap gap-2 mb-2"></div>
+                        <div id="vendite-prodotti" class="border rounded p-2 max-h-48 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-1 mb-4"></div>
+
+                        <p class="text-xs text-gray-500 mb-1">3) Quali ordini contare</p>
+                        <select id="vendite-stato" class="w-full px-3 py-2 border rounded mb-4 text-sm" onchange="app.calcolaVendite()">
+                            <option value="tutti">Tutti gli ordini (esclusi gli annullati)</option>
+                            <option value="delivered">Solo quelli già consegnati</option>
+                            <option value="aperti">Solo quelli ancora da consegnare</option>
+                        </select>
+
+                        <button onclick="app.calcolaVendite(true)"
+                            class="w-full bg-blue-600 text-white px-4 py-3 rounded hover:bg-blue-700 font-bold">📊 Calcola</button>
+
+                        <div id="product-filter-result" class="mt-4 hidden">
+                            <p id="vendite-sintesi" class="text-sm text-gray-600 mb-2"></p>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-sm">
+                                    <thead><tr class="bg-gray-100 text-left">
+                                        <th class="px-2 py-2">Prodotto</th>
+                                        <th class="px-2 py-2 text-right">Quantità</th>
+                                        <th class="px-2 py-2 text-right">Ordini</th>
+                                        <th class="px-2 py-2 text-right">Incasso</th>
+                                    </tr></thead>
+                                    <tbody id="vendite-righe"></tbody>
+                                </table>
+                            </div>
+                            <div class="flex flex-wrap gap-2 mt-3">
+                                <button onclick="app.showProductOrders()"
+                                    class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 text-sm font-bold">📋 Vedi gli ordini</button>
+                                <button onclick="app.copiaVendite()"
+                                    class="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700 text-sm font-bold">📄 Copia riepilogo</button>
+                            </div>
                         </div>
                     </div>
                 </details>
