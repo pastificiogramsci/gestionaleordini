@@ -285,10 +285,19 @@ const Storage = {
         }
     },
 
+    // Comunica alla schermata in che stato è la sincronizzazione
+    statoSync(stato, avviso = false) {
+        this.ultimoStatoSync = stato;
+        try {
+            if (window.app && typeof window.app.mostraStatoSync === 'function') window.app.mostraStatoSync(stato, avviso);
+        } catch (e) { /* solo grafica */ }
+    },
+
     async saveDropbox(key, data, tentativo = 0) {
-        if (!this.dropboxClient) return;
+        if (!this.dropboxClient) { this.statoSync('locale'); return; }
 
         this.salvataggiInCorso++;
+        if (tentativo === 0) this.statoSync('lavoro');
         try {
             // 1. Crea metadata con timestamp e device info
             const metadata = {
@@ -388,6 +397,7 @@ const Storage = {
             localStorage.setItem('lastLocalSave_' + key, this.lastLocalSave[key]);
 
             console.log(`✅ Salvato su Dropbox: ${key} (${metadata.recordCount} records)`);
+            this.statoSync('ok');
 
         } catch (error) {
             console.error(`❌ Errore salvataggio Dropbox ${key}:`, error);
@@ -404,6 +414,7 @@ const Storage = {
                     return await this.saveDropbox(key, data);
                 }
             }
+            this.statoSync(navigator.onLine === false ? 'offline' : 'errore', true);
         } finally {
             this.salvataggiInCorso--;
         }
@@ -508,10 +519,12 @@ const Storage = {
             if (cambiato) {
                 this.aggiornamentoInSospeso = true;
             }
+            if (this.dropboxClient && this.salvataggiInCorso === 0) this.statoSync('ok');
 
             this.applicaAggiornamentoSospeso();
         } catch (errore) {
             console.error('❌ Errore aggiornamento automatico:', errore);
+            this.statoSync(navigator.onLine === false ? 'offline' : 'errore');
         }
     },
 
