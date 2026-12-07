@@ -400,7 +400,9 @@
         #app-header.home { padding: 6px 0 10px; }
         #app-header.home #header-riga { flex-direction: column-reverse; align-items: center; }
         #app-header.home #header-azioni { align-self: flex-end; }
-        #app-header.home #header-logo { width: 84px; height: 84px; margin-top: -4px; }
+        #app-header.home #header-logo { width: 84px; height: 84px; margin-top: 6px; flex-shrink: 0; }
+        #header-azioni, #header-azioni span, #header-azioni button { white-space: nowrap; }
+        #app-header.home #header-azioni { position: static; }
         .tab-btn.active { border-color: #563522 !important; color: #563522 !important; font-weight: 500; }
         @media (max-width: 1024px) {
             button { min-height: 44px; }
