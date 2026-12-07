@@ -93,6 +93,7 @@ const OrdersModule = {
             status: this.ORDER_STATUS.PENDING,
             deliveryDate: orderData.deliveryDate,
             deliveryTime: orderData.deliveryTime || '',
+            deliveryPeriod: orderData.deliveryTime ? '' : (orderData.deliveryPeriod || ''),
             notes: orderData.notes || '',
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString()
