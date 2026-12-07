@@ -10,6 +10,11 @@ const Utils = {
         return 'id_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
     },
 
+    // Data di oggi nel fuso orario locale (AAAA-MM-GG). Evita lo sfasamento di un giorno vicino alla mezzanotte.
+    today(d = new Date()) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    },
+
     // Formatta una data in italiano
     formatDate(date) {
         if (!date) return '';
