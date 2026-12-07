@@ -627,7 +627,26 @@ const App = {
         this.loadCustomers();
     },
 
+    // Azioni pericolose: chiede la stessa password usata per entrare nel gestionale
+    richiediPassword(azione) {
+        const inserita = prompt(`🔒 Azione protetta: ${azione}\n\nPer continuare scrivi la password del gestionale:`);
+        if (inserita === null) return false; // ha premuto Annulla
+
+        if (!AuthManager.password || inserita !== AuthManager.password) {
+            Utils.showToast("❌ Password errata: non è stato cambiato nulla", "error");
+            return false;
+        }
+        return true;
+    },
+
+    async resetCompleto() {
+        if (!this.richiediPassword('CANCELLARE TUTTI I DATI (reset completo)')) return;
+        await TestData.reset();
+    },
+
     async resetAllFidelity() {
+        if (!this.richiediPassword('azzerare i dati Fidelity')) return;
+
         const confirm1 = confirm("⚠️ Vuoi azzerare TUTTI i dati Fidelity?\n\nQuesta azione è irreversibile!");
         if (!confirm1) return;
 
@@ -3386,6 +3405,8 @@ const App = {
     },
 
     async deleteAllOrders() {
+        if (!this.richiediPassword('eliminare TUTTI gli ordini')) return;
+
         const confirm1 = confirm("⚠️ ATTENZIONE!\n\nVuoi eliminare TUTTI gli ordini?\n\nQuesta azione è IRREVERSIBILE!");
         if (!confirm1) return;
 
@@ -3414,26 +3435,44 @@ const App = {
     },
 
     undoDelivery(orderId) {
-        if (confirm("⚠️ Annullare la consegna e riportare l'ordine a 'Pronto'?")) {
-            OrdersModule.changeOrderStatus(orderId, 'ready');
+        if (!confirm("⚠️ Annullare la consegna e riportare l'ordine a 'Pronto'?")) return;
 
-            // Rimuovi bollini fidelity se erano stati aggiunti
-            const order = OrdersModule.getOrderById(orderId);
-            if (order && FidelityModule) {
-                const stampsToRemove = Math.floor(order.totalAmount / 10);
+        const order = OrdersModule.getOrderById(orderId);
+        if (!order || order.status !== 'delivered') {
+            Utils.showToast("⚠️ L'ordine non risulta consegnato", "warning");
+            this.loadOrders();
+            return;
+        }
+
+        OrdersModule.changeOrderStatus(orderId, 'ready');
+
+        // Toglie SOLO i bollini che questa consegna aveva dato (se ne aveva dati)
+        if (order.customerId && FidelityModule) {
+            const fidelity = FidelityModule.getFidelityCustomer(order.customerId);
+            if (fidelity) {
+                const daTogliere = (fidelity.history || []).filter(h =>
+                    h.type === 'earned' && h.orderId === orderId && !h.annullato
+                );
+                const stampsToRemove = daTogliere.reduce((tot, h) => tot + (h.stamps || 0), 0);
+
                 if (stampsToRemove > 0) {
-                    const fidelity = FidelityModule.getFidelityCustomer(order.customerId);
-                    if (fidelity) {
-                        fidelity.stamps = Math.max(0, fidelity.stamps - stampsToRemove);
-                        fidelity.totalStamps = Math.max(0, fidelity.totalStamps - stampsToRemove);
-                        FidelityModule.saveFidelity();
+                    const bolliniPrima = fidelity.stamps;
+                    daTogliere.forEach(h => { h.annullato = true; });
+
+                    FidelityModule.removeStamps(order.customerId, stampsToRemove, `Consegna ordine ${order.orderNumber || ''} annullata`);
+                    fidelity.totalStamps = Math.max(0, fidelity.totalStamps - stampsToRemove);
+                    fidelity.updatedAt = new Date().toISOString();
+                    FidelityModule.saveFidelity();
+
+                    if (stampsToRemove > bolliniPrima) {
+                        Utils.showToast("⚠️ Con questa consegna era stato sbloccato un premio: controllalo a mano nei premi del cliente", "warning", 7000);
                     }
                 }
             }
-
-            this.loadOrders();
-            Utils.showToast("↩️ Consegna annullata", "success");
         }
+
+        this.loadOrders();
+        Utils.showToast("↩️ Consegna annullata", "success");
     },
 
     viewOrderDetails(orderId) {
