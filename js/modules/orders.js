@@ -52,7 +52,7 @@ const OrdersModule = {
     // Genera numero ordine sequenziale
     async generateOrderNumber(deliveryDate) {
         if (!deliveryDate) {
-            deliveryDate = new Date().toISOString().split('T')[0];
+            deliveryDate = Utils.today();
         }
 
         // Ottieni prossimo numero dal counter centralizzato (dispenser)
@@ -428,7 +428,7 @@ const OrdersModule = {
 
     // Ottieni ordini per data di consegna
     getOrdersByDeliveryDate(date) {
-        const dateStr = new Date(date).toISOString().split('T')[0];
+        const dateStr = (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(date)) ? date.slice(0, 10) : Utils.today(new Date(date));
         return this.lista().filter(o => {
             if (!o.deliveryDate) return false;
             return o.deliveryDate.startsWith(dateStr);
@@ -540,7 +540,7 @@ const OrdersModule = {
 
     // Ottieni ordini di oggi
     getTodayOrders() {
-        const today = new Date().toISOString().split('T')[0];
+        const today = Utils.today();
         return this.getOrdersByDeliveryDate(today);
     },
 
