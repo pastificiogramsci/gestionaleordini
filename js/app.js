@@ -580,7 +580,7 @@ const App = {
         let added = 0;
 
         for (const customer of customers) {
-            const existing = FidelityModule.fidelityCustomers.find(fc => fc.customerId === customer.id);
+            const existing = FidelityModule.getFidelityCustomer(customer.id);
             if (!existing) {
                 FidelityModule.addCustomerToFidelity(customer.id);
                 added++;
@@ -653,8 +653,7 @@ const App = {
         const confirm1 = confirm("⚠️ Vuoi azzerare TUTTI i dati Fidelity?\n\nQuesta azione è irreversibile!");
         if (!confirm1) return;
 
-        FidelityModule.fidelityCustomers = [];
-        await FidelityModule.saveFidelity();
+        await FidelityModule.removeAll();
 
         this.loadFidelity();
         Utils.showToast("✅ Dati Fidelity azzerati", "success");
@@ -1034,19 +1033,12 @@ const App = {
     },
 
     showAllFidelityCustomers() {
-        if (confirm("ATTENZIONE: Vuoi davvero azzerare tutti i dati fidelity?")) {
-            FidelityModule.fidelityCustomers = [];
-            FidelityModule.saveFidelity();
-            this.loadFidelity();
-        }
+        this.resetAllFidelity();
     },
 
     deleteFidelityCustomer(customerId) {
         if (confirm("Eliminare questo cliente dal programma fidelity?")) {
-            const idx = FidelityModule.fidelityCustomers.findIndex(f => f.customerId === customerId);
-            if (idx > -1) {
-                FidelityModule.fidelityCustomers.splice(idx, 1);
-                FidelityModule.saveFidelity();
+            if (FidelityModule.removeCustomer(customerId)) {
                 this.loadFidelity();
             }
         }
@@ -3800,7 +3792,7 @@ const App = {
     updateCustomersStats() {
         const customers = CustomersModule.getAllCustomers();
         const withOrders = customers.filter(c => c.totalOrders > 0).length;
-        const fidelity = FidelityModule.fidelityCustomers.length;
+        const fidelity = FidelityModule.lista().length;
         const totalRevenue = customers.reduce((sum, c) => sum + (c.totalSpent || 0), 0);
 
         this.updateElement('customers-stat-total', customers.length);
@@ -3857,7 +3849,7 @@ const App = {
                 customers = customers.filter(c => c.totalOrders > 0);
                 break;
             case 'fidelity':
-                const fidelityIds = FidelityModule.fidelityCustomers.map(fc => fc.customerId);
+                const fidelityIds = FidelityModule.lista().map(fc => fc.customerId);
                 customers = customers.filter(c => fidelityIds.includes(c.id));
                 break;
             case 'recent':
@@ -3880,7 +3872,7 @@ const App = {
         }
 
         container.innerHTML = customers.map(c => {
-            const fidelityCustomer = FidelityModule.fidelityCustomers.find(fc => fc.customerId === c.id);
+            const fidelityCustomer = FidelityModule.getFidelityCustomer(c.id);
             const hasAvailableRewards = fidelityCustomer ? FidelityModule.getAvailableRewards(c.id).length > 0 : false;
             const stamps = fidelityCustomer ? fidelityCustomer.stamps : 0;
             const totalStamps = fidelityCustomer ? fidelityCustomer.totalStamps : 0;
@@ -4746,7 +4738,7 @@ const App = {
             customers: CustomersModule.customers,
             products: ProductsModule.products,
             orders: OrdersModule.orders,
-            fidelity: FidelityModule.fidelityCustomers,
+            fidelity: FidelityModule.lista(),
             campaigns: CouponsModule.campaigns
         };
 
