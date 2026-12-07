@@ -1555,11 +1555,6 @@
                     class="flex-1 bg-green-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-green-700">
                     ➕ Aggiungi Tutti i Clienti
                 </button>
-
-                <button onclick="app.resetAllFidelity()"
-                    class="flex-1 bg-orange-500 text-white font-bold py-3 px-4 rounded-lg hover:bg-orange-600">
-                    🔥 Azzera Dati Fidelity
-                </button>
             </div>
 
             <!-- Campo ricerca Fidelity -->
@@ -1861,6 +1856,11 @@
                     <button onclick="app.removeDuplicateCustomers()"
                         class="w-full bg-orange-500 text-white px-4 py-3 rounded-lg hover:bg-orange-600 font-medium">
                         🔍 Trova ed Elimina Duplicati Clienti
+                    </button>
+
+                    <button onclick="app.resetAllFidelity()"
+                        class="w-full bg-red-600 text-white px-4 py-3 rounded-lg hover:bg-red-700 font-medium">
+                        🔥 Azzera Dati Fidelity (bollini e premi di tutti)
                     </button>
 
                     <button onclick="app.deleteAllOrders()"
