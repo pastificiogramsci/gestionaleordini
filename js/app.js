@@ -332,6 +332,9 @@ const App = {
         // Carica contenuto del tab
         this.loadTabContent(tabName);
 
+        // Tasto Home blu: in tutte le schede tranne la Home
+        this.updateFloatingButtons(tabName);
+
     },
 
     loadTabContent(tabName) {
@@ -5015,11 +5018,14 @@ const App = {
         const floatingButtons = document.getElementById('floating-buttons');
 
         if (!floatingButtons) return;
+        floatingButtons.style.transition = 'transform 0.2s, opacity 0.2s';
 
         window.addEventListener('scroll', () => {
             const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+            const differenza = scrollTop - lastScrollTop;
+            if (Math.abs(differenza) < 8) return; // ignora i micro-movimenti del dito
 
-            if (scrollTop > lastScrollTop && scrollTop > 100) {
+            if (differenza > 0 && scrollTop > 40) {
                 // Scroll giù - nascondi
                 floatingButtons.style.transform = 'translateY(100px)';
                 floatingButtons.style.opacity = '0';
@@ -5030,7 +5036,7 @@ const App = {
             }
 
             lastScrollTop = scrollTop;
-        });
+        }, { passive: true });
     },
 
     updateFloatingButtons(tabName) {
@@ -5038,8 +5044,11 @@ const App = {
         if (!floatingButtons) return;
 
         // Mostra solo in alcune tab
-        if (['dashboard', 'orders', 'fidelity'].includes(tabName)) {
+        if (tabName !== 'dashboard') {
+            // (in tutte le schede tranne la Home, dove non serve)
             floatingButtons.style.display = 'flex';
+            floatingButtons.style.transform = 'translateY(0)';
+            floatingButtons.style.opacity = '1';
         } else {
             floatingButtons.style.display = 'none';
         }
