@@ -452,13 +452,15 @@ const App = {
     // ==========================================
 
     aggiornaOggi() {
-        // Saluto e data in alto nella Home
-        const adesso = new Date();
-        const ora = adesso.getHours();
-        const saluto = ora < 13 ? 'Buongiorno' : ora < 18 ? 'Buon pomeriggio' : 'Buonasera';
-        this.updateElement('home-saluto', saluto + ' 👋');
-        const giorno = adesso.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
-        this.updateElement('home-data', giorno.charAt(0).toUpperCase() + giorno.slice(1));
+        // Data e ora in alto nella Home (l'ora si aggiorna da sola)
+        const scriviOra = () => {
+            const adesso = new Date();
+            const giorno = adesso.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+            const ora = adesso.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+            this.updateElement('home-data', giorno.charAt(0).toUpperCase() + giorno.slice(1) + ' · ' + ora);
+        };
+        scriviOra();
+        if (!this._orologioHome) this._orologioHome = setInterval(scriviOra, 30000);
 
         const oggi = Utils.today();
         const dom = new Date(); dom.setDate(dom.getDate() + 1);
@@ -514,19 +516,30 @@ const App = {
     // ==========================================
 
     mostraStatoSync(stato, avviso = false) {
-        const el = document.getElementById('sync-stato');
-        if (!el) return;
+        const testo = document.getElementById('sync-stato');
+        if (!testo) return;
         const ora = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-        const testi = {
-            ok: [`✅ Sincronizzato ${ora}`, 'bg-green-100 text-green-800'],
-            lavoro: ['⏳ Sincronizzo...', 'bg-orange-100 text-[#563522]'],
-            errore: ['⚠️ Non sincronizzato', 'bg-red-100 text-red-800'],
-            offline: ['⚠️ Senza internet', 'bg-red-100 text-red-800'],
-            locale: ['📴 Solo su questo dispositivo', 'bg-orange-200 text-orange-900']
+        // Messaggi mostrati nella barra rossa (solo quando c'è un problema)
+        const problemi = {
+            errore: ['⚠️ NON SINCRONIZZATO: i dati sono solo su questo dispositivo', false],
+            offline: ['⚠️ SENZA INTERNET: i dati non vengono sincronizzati', false],
+            locale: ['📴 Dati solo su questo dispositivo (Dropbox non collegato)', true]
         };
-        const [testo, colore] = testi[stato] || testi.lavoro;
-        el.textContent = testo;
-        el.className = `text-[10px] sm:text-xs px-2 py-1 rounded-lg ${colore}`;
+        const pallino = document.getElementById('sync-pallino');
+        const bottone = document.getElementById('sync-btn');
+        const barra = document.getElementById('sync-avviso');
+
+        if (problemi[stato]) {
+            testo.textContent = problemi[stato][0];
+            if (barra) { barra.classList.remove('hidden'); barra.classList.toggle('arancio', problemi[stato][1]); }
+            if (pallino) pallino.className = 'problema';
+            if (bottone) { bottone.classList.add('problema'); bottone.title = 'Non sincronizzato: tocca per riprovare'; }
+        } else {
+            if (barra) barra.classList.add('hidden');
+            if (bottone) { bottone.classList.remove('problema'); bottone.title = stato === 'ok' ? `Sincronizzato alle ${ora}` : 'Sincronizzo...'; }
+            if (pallino) pallino.className = stato === 'ok' ? '' : 'lavoro';
+            testo.textContent = stato === 'ok' ? `✅ Sincronizzato ${ora}` : '⏳ Sincronizzo...';
+        }
         if (avviso && stato === 'errore') {
             Utils.showToast("⚠️ Salvataggio su Dropbox non riuscito: i dati sono solo su questo dispositivo. Riprova tra poco.", "error");
         }
