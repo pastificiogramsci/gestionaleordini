@@ -427,6 +427,7 @@ const Storage = {
     // Scarica da Dropbox solo i file cambiati da un altro dispositivo e li unisce ai dati locali.
     // Restituisce true se qualcosa è cambiato.
     async aggiornaDaDropbox() {
+        this.ultimoAggiornamentoOk = null; // null = non controllato, true = Dropbox ha risposto, false = non raggiungibile
         if (!this.dropboxClient || this.aggiornamentoInCorso || this.salvataggiInCorso > 0) return false;
 
         const moduli = {
@@ -458,7 +459,9 @@ const Storage = {
                     risposta = await this.dropboxClient.filesListFolderContinue({ cursor: risposta.result.cursor });
                     raccogli(risposta);
                 }
+                this.ultimoAggiornamentoOk = true;
             } catch (erroreElenco) {
+                this.ultimoAggiornamentoOk = false;
                 if (erroreElenco.status === 401 && this.dropboxRefreshToken) {
                     await this.refreshAccessToken();
                 }
@@ -519,7 +522,12 @@ const Storage = {
             if (cambiato) {
                 this.aggiornamentoInSospeso = true;
             }
-            if (this.dropboxClient && this.salvataggiInCorso === 0) this.statoSync('ok');
+            if (this.ultimoAggiornamentoOk === false) {
+                // Dropbox non ha risposto: niente falso "sincronizzato"
+                if (this.salvataggiInCorso === 0) this.statoSync(navigator.onLine === false ? 'offline' : 'errore');
+            } else if (this.ultimoAggiornamentoOk === true && this.dropboxClient && this.salvataggiInCorso === 0) {
+                this.statoSync('ok');
+            }
 
             this.applicaAggiornamentoSospeso();
         } catch (errore) {
