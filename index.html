@@ -858,24 +858,24 @@
             <!-- Filtri per Stato -->
             <div class="grid grid-cols-3 gap-3 mb-3">
                 <button onclick="app.filterOrders('active')" id="filter-active"
-                    class="bg-blue-50 border-2 border-blue-400 px-4 py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
-                    <div class="flex justify-between items-center">
+                    class="bg-blue-50 border-2 border-blue-400 px-2 sm:px-4 py-3 sm:py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center items-center text-center sm:text-left gap-1 text-sm sm:text-base">
                         <span>📋 Da fare</span>
                         <span class="text-2xl text-blue-600" id="count-active">0</span>
                     </div>
                 </button>
 
                 <button onclick="app.filterOrders('delivered')" id="filter-delivered"
-                    class="bg-gray-50 border-2 border-gray-300 px-4 py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
-                    <div class="flex justify-between items-center">
+                    class="bg-gray-50 border-2 border-gray-300 px-2 sm:px-4 py-3 sm:py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center items-center text-center sm:text-left gap-1 text-sm sm:text-base">
                         <span>🚚 Consegnati</span>
                         <span class="text-2xl text-gray-600" id="count-delivered">0</span>
                     </div>
                 </button>
 
                 <button onclick="app.filterOrders('all')" id="filter-all"
-                    class="bg-white border-2 border-gray-300 px-4 py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
-                    <div class="flex justify-between items-center">
+                    class="bg-white border-2 border-gray-300 px-2 sm:px-4 py-3 sm:py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center items-center text-center sm:text-left gap-1 text-sm sm:text-base">
                         <span>📦 Tutti</span>
                         <span class="text-2xl text-gray-600" id="count-all">0</span>
                     </div>
@@ -1062,12 +1062,20 @@
                                 <label class="block text-sm font-medium mb-2 text-gray-700">Data</label>
                                 <input type="date" id="order-delivery-date"
                                     class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-green-500 focus:outline-none">
-                                <div id="order-date-chips" class="flex flex-wrap gap-2 mt-2"></div>
+                                <div id="order-date-chips" class="grid grid-cols-3 gap-2 mt-2"></div>
                             </div>
                             <div>
                                 <label class="block text-sm font-medium mb-2 text-gray-700">Ora</label>
                                 <input type="time" id="order-delivery-time"
                                     class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-green-500 focus:outline-none">
+                                <p class="text-xs text-gray-500 mt-2 mb-1">Se non sai l'ora esatta:</p>
+                                <input type="hidden" id="order-delivery-period" value="">
+                                <div class="grid grid-cols-2 gap-2">
+                                    <button type="button" id="periodo-mattina" onclick="app.scegliFascia('mattina')"
+                                        class="px-3 py-3 rounded-lg border-2 border-gray-300 bg-white text-sm font-bold">🌅 Mattina</button>
+                                    <button type="button" id="periodo-pomeriggio" onclick="app.scegliFascia('pomeriggio')"
+                                        class="px-3 py-3 rounded-lg border-2 border-gray-300 bg-white text-sm font-bold">🌇 Pomeriggio</button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1953,7 +1961,7 @@
     </main>
 
     <!-- Floating Buttons -->
-    <div id="floating-buttons" class="fixed bottom-6 left-0 right-0 flex justify-between px-6 z-50"
+    <div id="floating-buttons" class="fixed bottom-6 left-0 right-0 flex justify-center px-6 z-50"
         style="pointer-events: none;">
         <!-- Home Button -->
         <button onclick="app.switchTab('dashboard')"
