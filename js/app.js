@@ -236,7 +236,10 @@ const App = {
             this.hideAuthScreen();
             this.init();
         } else {
-            document.getElementById('login-error').textContent = '❌ Password errata';
+            const attesa = AuthManager.secondiDiAttesa();
+            document.getElementById('login-error').textContent = attesa > 0
+                ? `⏳ Troppi tentativi: riprova tra ${attesa} secondi`
+                : '❌ Password errata';
             document.getElementById('login-error').classList.remove('hidden');
         }
     },
