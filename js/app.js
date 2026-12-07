@@ -2360,13 +2360,18 @@ const App = {
             orders = orders.filter(o => o.status === stato);
         }
 
-        // 2. Cliente (nome o cognome)
+        // 2. Cliente: nome e cognome in qualsiasi ordine, oppure telefono, oppure numero ordine
         if (cliente) {
+            const soloNumero = cliente.startsWith('#');
+            const parole = cliente.replace('#', '').split(/\s+/).filter(Boolean);
             orders = orders.filter(o => {
+                if (soloNumero) return String(o.orderNumber || '').toLowerCase() === parole[0];
                 const customer = CustomersModule.getCustomerById(o.customerId);
-                if (!customer) return false;
-                const fullName = `${customer.firstName || ''} ${customer.lastName || ''}`.toLowerCase();
-                return fullName.includes(cliente);
+                const testo = customer
+                    ? `${customer.firstName || ''} ${customer.lastName || ''} ${customer.phone || ''}`.toLowerCase()
+                    : '';
+                const numero = String(o.orderNumber || '').toLowerCase();
+                return parole.every(p => testo.includes(p)) || (parole.length === 1 && numero === parole[0]);
             });
         }
 
@@ -2439,62 +2444,213 @@ const App = {
         });
     },
 
-    // Popola select prodotti nel filtro
-    populateProductFilter() {
-        const select = document.getElementById('product-filter-select');
-        if (!select) return;
+    // ==========================================
+    // VENDITE PER PRODOTTO E PERIODO
+    // ==========================================
 
-        const products = ProductsModule.getAllProducts();
-        select.innerHTML = '<option value="">Seleziona prodotto...</option>' +
-            products.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+    venditeSelezionati: new Set(),
+    venditeCategoria: '',
+
+    // Prepara l'elenco prodotti (chiamata quando si apre la pagina ordini)
+    populateProductFilter() {
+        const box = document.getElementById('vendite-prodotti');
+        if (!box) return;
+
+        // Se il periodo è vuoto propone il mese in corso
+        const da = document.getElementById('product-filter-start');
+        const a = document.getElementById('product-filter-end');
+        if (da && a && !da.value && !a.value) this.setVenditePeriodo('month', true);
+
+        const categorie = [...new Set(ProductsModule.getAllProducts().map(p => p.category || 'Altro'))].sort();
+        const catBox = document.getElementById('vendite-categorie');
+        if (catBox) {
+            catBox.innerHTML = ['', ...categorie].map(c =>
+                `<button onclick="app.setVenditeCategoria(${JSON.stringify(c).replace(/"/g, '&quot;')})"
+                    class="px-3 py-1 rounded-full text-sm font-bold ${this.venditeCategoria === c ? 'bg-purple-600 text-white' : 'bg-purple-100 text-purple-800'}">${c ? Utils.escapeHtml ? Utils.escapeHtml(c) : c : 'Tutte le categorie'}</button>`
+            ).join('');
+        }
+        this.filtraListaVendite();
     },
 
-    // Applica filtro prodotto
-    applyProductFilter() {
-        const productId = document.getElementById('product-filter-select').value;
-        const startDate = document.getElementById('product-filter-start').value;
-        const endDate = document.getElementById('product-filter-end').value;
+    setVenditeCategoria(c) {
+        this.venditeCategoria = c;
+        this.populateProductFilter();
+    },
 
-        if (!productId || !startDate || !endDate) {
-            Utils.showToast("⚠️ Compila tutti i campi", "error");
+    // Disegna l'elenco con le caselline, tenendo conto di ricerca e categoria
+    filtraListaVendite() {
+        const box = document.getElementById('vendite-prodotti');
+        if (!box) return;
+        const q = (document.getElementById('vendite-cerca').value || '').toLowerCase().trim();
+        const prodotti = ProductsModule.getAllProducts().filter(p =>
+            (!this.venditeCategoria || (p.category || 'Altro') === this.venditeCategoria) &&
+            (!q || (p.name || '').toLowerCase().includes(q)));
+
+        if (!prodotti.length) {
+            box.innerHTML = '<p class="text-sm text-gray-500 p-2">Nessun prodotto trovato</p>';
+        } else {
+            box.innerHTML = prodotti.map(p =>
+                `<label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-gray-50 cursor-pointer text-sm">
+                    <input type="checkbox" ${this.venditeSelezionati.has(p.id) ? 'checked' : ''}
+                        onchange="app.toggleProdottoVendite('${p.id}', this.checked)">
+                    <span>${(p.name || '').replace(/</g, '&lt;')}</span>
+                </label>`).join('');
+        }
+        this.mostraNumeroSelezionati();
+    },
+
+    mostraNumeroSelezionati() {
+        const n = this.venditeSelezionati.size;
+        const btn = document.querySelector('#vendite-box button[onclick="app.selezionaProdottiVendite(\'nessuno\')"]');
+        if (btn) btn.textContent = n ? `Deseleziona tutti (${n} scelti)` : 'Deseleziona tutti';
+    },
+
+    toggleProdottoVendite(id, attivo) {
+        if (attivo) this.venditeSelezionati.add(id); else this.venditeSelezionati.delete(id);
+        this.mostraNumeroSelezionati();
+        this.calcolaVendite();
+    },
+
+    selezionaProdottiVendite(cosa) {
+        if (cosa === 'nessuno') {
+            this.venditeSelezionati.clear();
+        } else {
+            const q = (document.getElementById('vendite-cerca').value || '').toLowerCase().trim();
+            ProductsModule.getAllProducts().forEach(p => {
+                if ((!this.venditeCategoria || (p.category || 'Altro') === this.venditeCategoria) &&
+                    (!q || (p.name || '').toLowerCase().includes(q))) {
+                    this.venditeSelezionati.add(p.id);
+                }
+            });
+        }
+        this.filtraListaVendite();
+        this.calcolaVendite();
+    },
+
+    setVenditePeriodo(tipo, silenzioso = false) {
+        const oggi = new Date();
+        const y = oggi.getFullYear(), m = oggi.getMonth(), d = oggi.getDate();
+        const lunedi = d - ((oggi.getDay() + 6) % 7);
+        let da, a;
+        if (tipo === 'today') { da = a = new Date(y, m, d); }
+        else if (tipo === 'week') { da = new Date(y, m, lunedi); a = new Date(y, m, lunedi + 6); }
+        else if (tipo === 'lastweek') { da = new Date(y, m, lunedi - 7); a = new Date(y, m, lunedi - 1); }
+        else if (tipo === 'month') { da = new Date(y, m, 1); a = new Date(y, m + 1, 0); }
+        else if (tipo === 'lastmonth') { da = new Date(y, m - 1, 1); a = new Date(y, m, 0); }
+        else { da = new Date(y, m, d - 29); a = new Date(y, m, d); }
+
+        document.getElementById('product-filter-start').value = this.dataLocale(da);
+        document.getElementById('product-filter-end').value = this.dataLocale(a);
+        if (!silenzioso) this.calcolaVendite();
+    },
+
+    // Calcola le vendite. Con "mostraErrori" avvisa se manca qualcosa.
+    calcolaVendite(mostraErrori = false) {
+        let da = document.getElementById('product-filter-start').value;
+        let a = document.getElementById('product-filter-end').value;
+        const resultDiv = document.getElementById('product-filter-result');
+
+        if (!da && !a) {
+            if (mostraErrori) Utils.showToast("⚠️ Scegli il periodo (Dal / Al)", "error");
             return;
         }
+        // Se ne manca uno, vale solo quel giorno
+        if (!da) da = a;
+        if (!a) a = da;
+        if (da > a) [da, a] = [a, da];
 
-        const product = ProductsModule.getProductById(productId);
-        const totalQuantity = OrdersModule.getProductTotalByPeriod(productId, startDate, endDate);
-        const orders = OrdersModule.getOrdersByProductAndPeriod(productId, startDate, endDate);
+        const stato = document.getElementById('vendite-stato').value;
+        const scelti = this.venditeSelezionati;
 
-        // Mostra risultato
-        const resultDiv = document.getElementById('product-filter-result');
-        const titleEl = document.getElementById('product-result-title');
-        const quantityEl = document.getElementById('product-result-quantity');
-        const ordersEl = document.getElementById('product-result-orders');
+        const ordini = OrdersModule.lista().filter(o => {
+            if (!o.deliveryDate || o.deliveryDate < da || o.deliveryDate > a) return false;
+            if (o.status === OrdersModule.ORDER_STATUS.CANCELLED) return false;
+            if (stato === 'delivered') return o.status === OrdersModule.ORDER_STATUS.DELIVERED;
+            if (stato === 'aperti') return o.status !== OrdersModule.ORDER_STATUS.DELIVERED;
+            return true;
+        });
 
-        titleEl.textContent = product ? product.name : 'Prodotto';
+        // Somma per prodotto (kg e pezzi tenuti separati, mai mescolati)
+        const per = {};
+        const ordiniCoinvolti = new Set();
+        ordini.forEach(o => {
+            (o.items || []).forEach(it => {
+                if (scelti.size && !scelti.has(it.productId)) return;
+                const prod = ProductsModule.getProductById(it.productId);
+                const r = per[it.productId] || (per[it.productId] = {
+                    id: it.productId, nome: prod ? prod.name : '(prodotto eliminato)',
+                    prod, kg: 0, pz: 0, ordini: new Set(), incasso: 0
+                });
+                const q = parseFloat(it.quantity) || 0;
+                const unita = it.unit || (prod && prod.unit) || 'pz';
+                if (unita === 'kg') r.kg += q; else r.pz += q;
+                r.ordini.add(o.id);
+                r.incasso += q * (parseFloat(it.price) || 0);
+                ordiniCoinvolti.add(o.id);
+            });
+        });
 
-        // Se prodotto ha peso medio, calcola anche i pezzi
-        let quantityText = '';
-        if (product && product.averageWeight && product.averageWeight > 0) {
-            const pieces = Math.ceil(totalQuantity / product.averageWeight);
-            quantityText = `${pieces} ${pieces === 1 ? 'pezzo' : 'pezzi'} (${totalQuantity.toFixed(2)} kg)`;
-        } else {
-            quantityText = `${totalQuantity.toFixed(2)} ${product?.unit || 'kg'}`;
-        }
+        // Prodotti scelti ma mai venduti: compaiono con zero, così si vede
+        scelti.forEach(id => {
+            if (!per[id]) {
+                const prod = ProductsModule.getProductById(id);
+                per[id] = { id, nome: prod ? prod.name : '(prodotto eliminato)', prod, kg: 0, pz: 0, ordini: new Set(), incasso: 0 };
+            }
+        });
 
-        quantityEl.textContent = quantityText;
-        ordersEl.textContent = `In ${orders.length} ordini dal ${Utils.formatDate(startDate)} al ${Utils.formatDate(endDate)}`;
+        const righe = Object.values(per).sort((x, y) => (y.kg + y.pz) - (x.kg + x.pz) || x.nome.localeCompare(y.nome));
+        const testoQta = r => {
+            const parti = [];
+            const media = r.prod && parseFloat(r.prod.averageWeight);
+            if (r.kg) {
+                parti.push(media > 0
+                    ? `${Math.round(r.kg / media)} pz (${r.kg.toFixed(2)} kg)`
+                    : `${r.kg.toFixed(2)} kg`);
+            }
+            if (r.pz) parti.push(`${Number.isInteger(r.pz) ? r.pz : r.pz.toFixed(2)} pz`);
+            return parti.join(' + ') || '0';
+        };
+        const totale = righe.reduce((s, r) => s + r.incasso, 0);
 
+        document.getElementById('vendite-righe').innerHTML = righe.length
+            ? righe.map(r => `<tr class="border-b">
+                    <td class="px-2 py-2 font-bold">${r.nome.replace(/</g, '&lt;')}</td>
+                    <td class="px-2 py-2 text-right text-blue-700 font-bold">${testoQta(r)}</td>
+                    <td class="px-2 py-2 text-right">${r.ordini.size}</td>
+                    <td class="px-2 py-2 text-right">€${r.incasso.toFixed(2)}</td></tr>`).join('') +
+              `<tr class="bg-gray-50 font-bold"><td class="px-2 py-2" colspan="3">Totale incasso</td><td class="px-2 py-2 text-right">€${totale.toFixed(2)}</td></tr>`
+            : '<tr><td colspan="4" class="px-2 py-4 text-center text-gray-500">Nessuna vendita in questo periodo</td></tr>';
 
-
+        const nomiStato = { tutti: 'tutti gli ordini', delivered: 'solo consegnati', aperti: 'solo da consegnare' };
+        document.getElementById('vendite-sintesi').textContent =
+            `Dal ${Utils.formatDate(da)} al ${Utils.formatDate(a)} · ${ordiniCoinvolti.size} ${ordiniCoinvolti.size === 1 ? 'ordine' : 'ordini'} · ${nomiStato[stato]}` +
+            (scelti.size ? ` · ${scelti.size} prodotti scelti` : ' · tutti i prodotti');
         resultDiv.classList.remove('hidden');
 
-        // Salva per "Vedi Ordini"
         this.currentProductFilter = {
-            productId,
-            startDate,
-            endDate,
-            orders
+            da, a, righe,
+            orders: ordini.filter(o => ordiniCoinvolti.has(o.id))
         };
+    },
+
+    copiaVendite() {
+        const f = this.currentProductFilter;
+        if (!f) return;
+        const nomi = r => {
+            const media = r.prod && parseFloat(r.prod.averageWeight);
+            const p = [];
+            if (r.kg) p.push(media > 0 ? `${Math.round(r.kg / media)} pz (${r.kg.toFixed(2)} kg)` : `${r.kg.toFixed(2)} kg`);
+            if (r.pz) p.push(`${r.pz} pz`);
+            return p.join(' + ') || '0';
+        };
+        const testo = `Vendite dal ${Utils.formatDate(f.da)} al ${Utils.formatDate(f.a)}\n` +
+            f.righe.map(r => `${r.nome}: ${nomi(r)} (${r.ordini.size} ordini)`).join('\n');
+        const ok = () => Utils.showToast("📄 Riepilogo copiato", "success");
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(testo).then(ok).catch(() => Utils.showToast("⚠️ Copia non riuscita", "error"));
+        } else {
+            Utils.showToast("⚠️ Copia non disponibile su questo telefono", "error");
+        }
     },
 
     // Mostra ordini filtrati per prodotto
