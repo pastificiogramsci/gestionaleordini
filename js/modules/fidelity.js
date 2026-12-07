@@ -51,6 +51,18 @@ const FidelityModule = {
             joinedAt: new Date().toISOString()
         };
 
+        fidelityData.updatedAt = fidelityData.joinedAt;
+
+        // Se il cliente era stato eliminato dal programma, riparte da zero sullo stesso record
+        const eliminato = this.fidelityCustomers.find(x => x.customerId === customerId && x.deleted);
+        if (eliminato) {
+            Object.keys(eliminato).forEach(k => delete eliminato[k]);
+            Object.assign(eliminato, fidelityData);
+            this.saveFidelity();
+            Utils.showToast("✅ Cliente registrato nel programma fidelity!", "success");
+            return eliminato;
+        }
+
         this.fidelityCustomers.push(fidelityData);
         this.saveFidelity();
 
@@ -65,7 +77,33 @@ const FidelityModule = {
 
     // Ottieni dati fidelity di un cliente
     getFidelityCustomer(customerId) {
-        return this.fidelityCustomers.find(f => f.customerId === customerId);
+        return this.fidelityCustomers.find(f => f.customerId === customerId && !f.deleted);
+    },
+
+    // Clienti fidelity "vivi" (quelli eliminati restano nel file come traccia, per cancellarli anche sugli altri dispositivi)
+    lista() {
+        return this.fidelityCustomers.filter(f => !f.deleted);
+    },
+
+    // Elimina un cliente dal programma fidelity (si propaga agli altri dispositivi)
+    removeCustomer(customerId) {
+        const f = this.fidelityCustomers.find(x => x.customerId === customerId && !x.deleted);
+        if (!f) return false;
+        const adesso = new Date().toISOString();
+        f.deleted = true;
+        f.deletedAt = adesso;
+        f.updatedAt = adesso;
+        this.saveFidelity();
+        return true;
+    },
+
+    // Azzera tutto il programma fidelity (si propaga agli altri dispositivi)
+    removeAll() {
+        const adesso = new Date().toISOString();
+        this.fidelityCustomers.forEach(f => {
+            if (!f.deleted) { f.deleted = true; f.deletedAt = adesso; f.updatedAt = adesso; }
+        });
+        return this.saveFidelity();
     },
 
     // ==========================================
@@ -261,24 +299,24 @@ const FidelityModule = {
 
     // Ottieni tutti i clienti con premi disponibili
     getCustomersWithAvailableRewards() {
-        return this.fidelityCustomers.filter(f =>
+        return this.lista().filter(f =>
             this.getAvailableRewards(f.customerId).length > 0
         );
     },
 
     // Ottieni top clienti per bollini
     getTopCustomersByStamps(limit = 10) {
-        return [...this.fidelityCustomers]
+        return [...this.lista()]
             .sort((a, b) => b.totalStamps - a.totalStamps)
             .slice(0, limit);
     },
 
     // Ottieni statistiche generali fidelity
     getFidelityStats() {
-        const totalCustomers = this.fidelityCustomers.length;
-        const totalStamps = this.fidelityCustomers.reduce((sum, f) => sum + f.totalStamps, 0);
+        const totalCustomers = this.lista().length;
+        const totalStamps = this.lista().reduce((sum, f) => sum + f.totalStamps, 0);
 
-        const allRewards = this.fidelityCustomers.flatMap(f => f.rewards);
+        const allRewards = this.lista().flatMap(f => f.rewards);
         const availableRewards = allRewards.filter(r => !r.redeemed).length;
         const redeemedRewards = allRewards.filter(r => r.redeemed).length;
 
@@ -338,7 +376,7 @@ const FidelityModule = {
 
     // Conta clienti fidelity totali
     getFidelityCustomersCount() {
-        return this.fidelityCustomers.length;
+        return this.lista().length;
     },
 
     // Verifica se un cliente è nel programma
@@ -359,7 +397,7 @@ const FidelityModule = {
     },
 
     getAllFidelityCustomers() {
-        return this.fidelityCustomers;
+        return this.lista();
     },
 
 };
