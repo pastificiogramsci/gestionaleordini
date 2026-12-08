@@ -439,12 +439,128 @@ const App = {
         // Aggiorna cards statistiche
         this.updateStatsCards(stats);
         this.aggiornaOggi();
+        this.aggiornaPremiHome();
 
         // Carica ordini recenti
         if (OrdersModule) {
             const recentOrders = OrdersModule.getAllOrders('recent').slice(0, 5);
             this.displayRecentOrders(recentOrders);
         }
+    },
+
+    // ==========================================
+    // PREMI DA RITIRARE + CLIENTE AL BANCO (HOME)
+    // ==========================================
+
+    // Clienti che hanno almeno un premio da ritirare (chi aspetta da più tempo per primo)
+    clientiConPremio() {
+        const out = [];
+        (FidelityModule.getAllFidelityCustomers() || []).forEach(f => {
+            const premi = FidelityModule.getAvailableRewards(f.customerId);
+            if (!premi.length) return;
+            const customer = CustomersModule.getCustomerById(f.customerId);
+            if (!customer) return;
+            const piuVecchio = premi.map(r => r.earnedAt || '').filter(Boolean).sort()[0] || '';
+            out.push({ customerId: f.customerId, nome: `${customer.firstName || ''} ${customer.lastName || ''}`.trim() || 'Cliente', n: premi.length, da: piuVecchio });
+        });
+        return out.sort((a, b) => (a.da || '9').localeCompare(b.da || '9'));
+    },
+
+    aggiornaPremiHome() {
+        const elenco = this.clientiConPremio();
+        const totale = elenco.length;
+
+        // Pallini col numero (barra in basso e Azioni rapide)
+        document.querySelectorAll('.badge-premi').forEach(b => {
+            b.textContent = totale;
+            b.classList.toggle('hidden', totale === 0);
+        });
+
+        // Scheda "Premi da ritirare" nella Home
+        const box = document.getElementById('home-premi');
+        if (box) {
+            if (totale === 0) {
+                box.classList.add('hidden');
+                box.innerHTML = '';
+            } else {
+                const mostraTutti = !!this._premiHomeAperti;
+                const visibili = mostraTutti ? elenco : elenco.slice(0, 4);
+                const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                box.innerHTML = `
+                    <div class="text-sm font-bold mb-1" style="color:#16a34a;">🎁 Premi da ritirare (${totale})</div>
+                    ${visibili.map(c => `
+                        <button onclick="app.showAvailableRewards('${c.customerId}')" class="w-full flex justify-between items-center py-3 border-b last:border-b-0 text-left">
+                            <span class="font-medium text-gray-900">${esc(c.nome)}</span>
+                            <span class="font-bold text-green-600">${c.n === 1 ? '1 premio' : c.n + ' premi'} ›</span>
+                        </button>`).join('')}
+                    ${totale > 4 ? `<button onclick="app.togglePremiHome()" class="w-full mt-2 py-2 rounded-lg text-sm font-bold" style="background:#fdf1de; color:#563522;">${mostraTutti ? 'Mostra meno' : `Mostra tutti (${totale})`}</button>` : ''}`;
+                box.classList.remove('hidden');
+            }
+        }
+
+        // Se c'è una ricerca aperta, la rinfresca
+        if (document.getElementById('banco-cerca') && document.getElementById('banco-cerca').value.trim()) this.cercaClienteBanco();
+    },
+
+    togglePremiHome() {
+        this._premiHomeAperti = !this._premiHomeAperti;
+        this.aggiornaPremiHome();
+    },
+
+    // Ricerca rapida "Cliente al banco"
+    cercaClienteBanco() {
+        const campo = document.getElementById('banco-cerca');
+        const out = document.getElementById('banco-risultati');
+        if (!campo || !out) return;
+        const q = campo.value.trim();
+        if (q.length < 2) { out.innerHTML = ''; return; }
+
+        const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const trovati = CustomersModule.getAllCustomers('name').filter(c => this.clienteCorrisponde(c, q)).slice(0, 5);
+        if (!trovati.length) {
+            out.innerHTML = '<p class="text-sm text-gray-500 py-2">Nessun cliente trovato.</p>';
+            return;
+        }
+
+        out.innerHTML = trovati.map(c => {
+            const f = FidelityModule.getFidelityCustomer(c.id);
+            const nome = esc(`${c.firstName || ''} ${c.lastName || ''}`.trim());
+            const tel = c.phone ? `<span class="text-xs text-gray-500">${esc(c.phone)}</span>` : '';
+            if (!f) {
+                return `<div class="border rounded-lg p-3 bg-gray-50">
+                    <div class="font-bold text-gray-900">${nome}</div>${tel}
+                    <p class="text-sm text-gray-600 mt-1">Non è ancora nella Fidelity.</p>
+                    <button onclick="app.bancoAggiungiAFidelity('${c.id}')" class="w-full mt-2 bg-purple-600 text-white py-2 rounded-lg font-bold">➕ Aggiungi alla Fidelity</button>
+                </div>`;
+            }
+            const premi = FidelityModule.getAvailableRewards(c.id).length;
+            const prog = FidelityModule.getProgressToNextReward(c.id);
+            return `<div class="rounded-lg p-3" style="border:2px solid ${premi ? '#22c55e' : '#e5e7eb'}; background:${premi ? '#f0fdf4' : '#fff'};">
+                <div class="flex justify-between items-start">
+                    <div><div class="font-bold text-gray-900">${nome}</div>${tel}</div>
+                    <div class="text-right"><div class="font-bold text-purple-600">${prog.current}/${prog.needed} ⭐</div></div>
+                </div>
+                ${premi ? `<p class="font-bold text-green-700 mt-1">🎁 Ha ${premi === 1 ? '1 premio' : premi + ' premi'} da ritirare!</p>
+                <button onclick="app.showAvailableRewards('${c.id}')" class="w-full mt-2 bg-green-600 text-white font-bold text-lg py-3 rounded-lg">🎁 Riscuoti premio${premi > 1 ? ` (${premi})` : ''}</button>` : ''}
+                <div class="grid grid-cols-3 gap-2 mt-2">
+                    <button onclick="app.bancoAggiungiBollini('${c.id}', 1)" class="bg-purple-600 text-white py-2 rounded-lg font-bold">+1</button>
+                    <button onclick="app.bancoAggiungiBollini('${c.id}', 2)" class="bg-purple-600 text-white py-2 rounded-lg font-bold">+2</button>
+                    <button onclick="app.bancoAggiungiBollini('${c.id}', 3)" class="bg-purple-600 text-white py-2 rounded-lg font-bold">+3</button>
+                </div>
+            </div>`;
+        }).join('');
+    },
+
+    bancoAggiungiBollini(customerId, n) {
+        FidelityModule.addStamps(customerId, n);
+        this.cercaClienteBanco();
+        this.aggiornaPremiHome();
+    },
+
+    bancoAggiungiAFidelity(customerId) {
+        FidelityModule.addCustomerToFidelity(customerId);
+        this.cercaClienteBanco();
+        this.aggiornaPremiHome();
     },
 
     // ==========================================
@@ -461,6 +577,7 @@ const App = {
         };
         scriviOra();
         if (!this._orologioHome) this._orologioHome = setInterval(scriviOra, 30000);
+        this.aggiornaPremiHome();
 
         const oggi = Utils.today();
         const dom = new Date(); dom.setDate(dom.getDate() + 1);
@@ -847,6 +964,10 @@ const App = {
             return;
         }
 
+        // Prima i clienti con un premio da dare
+        fidelityList = fidelityList.slice().sort((x, y) =>
+            (FidelityModule.getAvailableRewards(y.customerId).length > 0) - (FidelityModule.getAvailableRewards(x.customerId).length > 0));
+
         container.innerHTML = fidelityList.map(f => {
             const customer = CustomersModule.getCustomerById(f.customerId);
             if (!customer) return '';
@@ -856,7 +977,7 @@ const App = {
             const redeemed = FidelityModule.getRedeemedRewards(f.customerId).length;
 
             return `
-            <div class="bg-white rounded-lg shadow-lg p-4">
+            <div class="bg-white rounded-lg shadow-lg p-4" style="${available > 0 ? 'border:3px solid #22c55e;' : ''}">
                 <div class="flex justify-between items-start mb-3">
                     <div>
                         <h3 class="text-lg font-bold">${customer.firstName} ${customer.lastName}</h3>
@@ -864,9 +985,9 @@ const App = {
                     </div>
                     <div class="text-right">
                         <span class="text-2xl font-bold text-purple-600">${f.stamps} ⭐</span>
-                        ${available > 0 ? `<span class="ml-2 bg-green-500 text-white px-2 py-1 rounded-full text-sm font-bold">${available} 🎁</span>` : ''}
                     </div>
                 </div>
+                ${available > 0 ? `<button onclick="app.showAvailableRewards('${f.customerId}')" class="w-full bg-green-600 text-white font-bold text-lg py-3 rounded-lg mb-3 hover:bg-green-700">🎁 Riscuoti premio${available > 1 ? ` (${available})` : ''}</button>` : ''}
                 
                 <div class="mb-3">
                     <p class="text-xs text-gray-600 mb-1">Prossimo premio: ${progress.current}/${progress.needed} bollini</p>
@@ -890,9 +1011,9 @@ const App = {
                     </div>
                 </div>
                 
-                <div class="grid grid-cols-2 gap-2">
-                    <button onclick="app.openFidelityDetail('${f.customerId}')" class="bg-purple-600 text-white py-2 rounded text-sm font-medium">Aggiungi Bollini</button>
-                    <button onclick="app.deleteFidelityCustomer('${f.customerId}')" class="bg-red-600 text-white py-2 rounded text-sm font-medium">🗑️ Elimina</button>
+                <div class="flex gap-2">
+                    <button onclick="app.openFidelityDetail('${f.customerId}')" class="flex-1 bg-purple-600 text-white py-2 rounded text-sm font-medium">⭐ Aggiungi Bollini</button>
+                    <button onclick="app.deleteFidelityCustomer('${f.customerId}')" aria-label="Elimina cliente dalla Fidelity" class="bg-gray-100 text-red-600 px-4 py-2 rounded text-sm font-medium">🗑️</button>
                 </div>
             </div>
         `;
@@ -931,6 +1052,13 @@ const App = {
         ` : '';
 
         document.getElementById('fidelity-detail-coupons').innerHTML = couponsHtml;
+
+        const boxRiscuoti = document.getElementById('fidelity-detail-riscuoti');
+        if (boxRiscuoti) {
+            boxRiscuoti.innerHTML = available.length > 0
+                ? `<button onclick="app.showAvailableRewards('${customerId}')" class="w-full bg-green-600 text-white font-bold text-lg py-3 rounded-lg hover:bg-green-700">🎁 Riscuoti premio${available.length > 1 ? ` (${available.length})` : ''}</button>`
+                : '';
+        }
 
         this.openModal('fidelity-detail-modal');
     },
@@ -1203,7 +1331,7 @@ const App = {
             const fidelity = FidelityModule.getFidelityCustomer(this.currentFidelityCustomer);
             const historyHtml = fidelity.history.map(h => `
             <div class="border-b py-2">
-                <p class="text-sm font-medium">${h.type === 'earned' ? '+ ' + h.stamps + ' bollini' : h.type}</p>
+                <p class="text-sm font-medium">${h.type === 'earned' ? '+ ' + h.stamps + ' bollini' : h.type === 'reward_earned' ? '🎁 Premio guadagnato' : h.type === 'reward_redeemed' ? '✅ Premio ritirato' + (h.description && !/pasta fresca omaggio|^Premio fidelity$/i.test(h.description) ? ': ' + h.description : '') : h.type === 'stamps_removed' ? '− bollini tolti' : h.type}</p>
                 <p class="text-xs text-gray-500">${Utils.formatDateTime(h.date)}</p>
             </div>
         `).join('');
@@ -1675,6 +1803,40 @@ const App = {
         this.renderRewardsOverlay(customerId);
     },
 
+    // Testo da mostrare per un premio (i vecchi premi dicevano "pasta fresca omaggio": ora è generico)
+    testoPremio(r) {
+        if (!r) return 'Premio fidelity';
+        if (r.redeemedItem) return r.redeemedItem;
+        if (!r.description || /pasta fresca omaggio/i.test(r.description)) return 'Premio fidelity';
+        return r.description;
+    },
+
+    // Chiede cosa ritira il cliente (puoi scrivere qualsiasi cosa, o lasciare vuoto)
+    chiediCosaRitira(customerId, rewardId) {
+        const vecchia = document.getElementById('ritiro-premio-overlay');
+        if (vecchia) vecchia.remove();
+        const div = document.createElement('div');
+        div.id = 'ritiro-premio-overlay';
+        div.innerHTML = `
+        <div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" onclick="document.getElementById('ritiro-premio-overlay').remove()">
+            <div class="rounded-lg p-5 max-w-md w-full" style="background:#f9dcb1;" onclick="event.stopPropagation()">
+                <h3 class="font-bold text-lg mb-1" style="color:#563522;">🎁 Cosa ritira il cliente?</h3>
+                <p class="text-sm mb-3" style="color:#563522;">Scrivilo qui così resta nella cronologia (puoi anche lasciare vuoto).</p>
+                <input type="text" id="ritiro-premio-testo" maxlength="80" autocomplete="off" placeholder="Es. 1 kg di tortellini"
+                    class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none text-lg bg-white">
+                <div class="flex flex-wrap gap-2 mt-3">
+                    ${['Pasta fresca', 'Dolce', 'Gastronomia', 'Sconto'].map(t => `<button type="button" onclick="document.getElementById('ritiro-premio-testo').value='${t}'" class="px-3 py-2 rounded-full text-sm font-medium" style="background:#fdf1de; color:#563522;">${t}</button>`).join('')}
+                </div>
+                <div class="grid grid-cols-2 gap-2 mt-4">
+                    <button type="button" onclick="document.getElementById('ritiro-premio-overlay').remove()" class="py-3 rounded-lg font-bold bg-white" style="color:#563522;">Annulla</button>
+                    <button type="button" onclick="app.confermaRitiroPremio('${customerId}', '${rewardId}')" class="py-3 rounded-lg font-bold text-white bg-green-600">✓ Conferma ritiro</button>
+                </div>
+            </div>
+        </div>`;
+        document.body.appendChild(div);
+        setTimeout(() => { const i = document.getElementById('ritiro-premio-testo'); if (i) i.focus(); }, 50);
+    },
+
     renderRewardsOverlay(customerId) {
         // Chiude la finestra precedente (se aperta) e la ridisegna con i premi rimasti
         const vecchia = document.getElementById('rewards-overlay');
@@ -1692,11 +1854,11 @@ const App = {
         <div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" onclick="document.getElementById('rewards-overlay').remove()">
             <div class="bg-white rounded-lg p-6 max-w-md w-full" onclick="event.stopPropagation()">
                 <h3 class="font-bold text-lg mb-1">🎁 Premi di ${nome}</h3>
-                <p class="text-sm text-gray-600 mb-3">${rewards.length === 1 ? 'C\'è 1 premio da riscuotere.' : `Ci sono ${rewards.length} premi da riscuotere: tocca "Riscuoti" sul premio che il cliente ritira adesso.`}</p>
+                <p class="text-sm text-gray-600 mb-3">${rewards.length === 1 ? 'C\'è 1 premio da riscuotere.' : `Ci sono ${rewards.length} premi da riscuotere: tocca "Riscuoti" su quello che il cliente ritira adesso.`}</p>
                 <div class="space-y-2">
                     ${rewards.map((r, i) => `
                         <div class="flex justify-between items-center bg-green-50 p-3 rounded">
-                            <span>${rewards.length > 1 ? `<b>${i + 1}.</b> ` : ''}${r.description}</span>
+                            <span>${rewards.length > 1 ? `<b>${i + 1}.</b> ` : ''}${this.testoPremio(r)}</span>
                             <button onclick="app.redeemRewardConfirm('${customerId}', '${r.id}')" class="bg-green-600 text-white px-3 py-1 rounded">Riscuoti</button>
                         </div>
                     `).join('')}
@@ -1715,11 +1877,24 @@ const App = {
             this.renderRewardsOverlay(customerId);
             return;
         }
+        this.chiediCosaRitira(customerId, rewardId);
+    },
 
-        if (!confirm(`Confermi il ritiro di questo premio?\n\n${premio.description}`)) return;
+    confermaRitiroPremio(customerId, rewardId) {
+        const campo = document.getElementById('ritiro-premio-testo');
+        const articolo = campo ? campo.value.trim() : '';
+        const finestra = document.getElementById('ritiro-premio-overlay');
+        if (finestra) finestra.remove();
+
+        const premio = FidelityModule.getFidelityCustomer(customerId)?.rewards.find(r => r.id === rewardId);
+        if (!premio || premio.redeemed) {
+            Utils.showToast("⚠️ Questo premio risulta già riscosso", "warning");
+            this.renderRewardsOverlay(customerId);
+            return;
+        }
 
         // Riscuote SOLO il premio scelto
-        if (!FidelityModule.redeemReward(customerId, rewardId)) return;
+        if (!FidelityModule.redeemReward(customerId, rewardId, articolo)) return;
 
         Utils.showToast("✅ Premio riscosso!", "success");
 
@@ -4926,26 +5101,41 @@ const App = {
         this.aggiornaAvvisoSospensione();
         console.log("🎁 Caricamento fidelity...");
         const fidelityList = FidelityModule.getAllFidelityCustomers();
-        this.allFidelityCustomers = fidelityList; // ← AGGIUNGI QUESTA RIGA
-        this.displayFidelityCustomers(fidelityList);
+        this.allFidelityCustomers = fidelityList;
+        this.filterFidelityCustomers();
+        this.aggiornaPremiHome();
     },
 
     filterFidelityCustomers() {
         const searchTerm = document.getElementById('fidelity-search').value.toLowerCase().trim();
+        const soloPremi = !!this.fidelitySoloPremi;
 
-        if (!searchTerm) {
-            this.displayFidelityCustomers(this.allFidelityCustomers);
-            return;
+        // Aspetto dei due pulsanti filtro + numero di clienti con premio
+        const conPremio = (this.allFidelityCustomers || []).filter(f => FidelityModule.getAvailableRewards(f.customerId).length > 0).length;
+        const bt = document.getElementById('fid-filtro-tutti');
+        const bp = document.getElementById('fid-filtro-premi');
+        if (bt && bp) {
+            bt.style.background = soloPremi ? '#ffffff' : '#563522';
+            bt.style.color = soloPremi ? '#563522' : '#ffffff';
+            bp.style.background = soloPremi ? '#563522' : '#ffffff';
+            bp.style.color = soloPremi ? '#ffffff' : '#563522';
+            bp.textContent = `🎁 Con premio (${conPremio})`;
         }
 
-        const filtered = this.allFidelityCustomers.filter(f => {
+        const filtered = (this.allFidelityCustomers || []).filter(f => {
+            if (soloPremi && FidelityModule.getAvailableRewards(f.customerId).length === 0) return false;
+            if (!searchTerm) return true;
             const customer = CustomersModule.getCustomerById(f.customerId);
             if (!customer) return false;
-
             return this.clienteCorrisponde(customer, searchTerm);
         });
 
         this.displayFidelityCustomers(filtered);
+    },
+
+    impostaFiltroFidelity(soloPremi) {
+        this.fidelitySoloPremi = !!soloPremi;
+        this.filterFidelityCustomers();
     },
 
     // Interruttori "Fidelity e Coupon" nelle Impostazioni
