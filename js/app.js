@@ -8,6 +8,7 @@ const App = {
     currentTab: 'dashboard',
     isProcessing: false,
     openPreparationItems: new Set(),
+    prepVista: "prodotto",
     openOrderDays: new Set(),
 
     // ==========================================
@@ -411,8 +412,8 @@ const App = {
                 todayOrders: allOrders.filter(o => o.deliveryDate === today).length,
                 active: allOrders.filter(o => o.status !== 'delivered' && o.status !== 'cancelled').length,
                 byStatus: {
-                    pending: allOrders.filter(o => o.status === 'pending').length,
-                    in_preparation: allOrders.filter(o => o.status === 'in_preparation' || o.status === 'confirmed').length,
+                    pending: allOrders.filter(o => OrdersModule.fase(o) === 'prepare').length,
+                    in_preparation: allOrders.filter(o => OrdersModule.fase(o) === 'assemble').length,
                     ready: allOrders.filter(o => o.status === 'ready').length,
                     delivered: allOrders.filter(o => o.status === 'delivered').length,
                     cancelled: allOrders.filter(o => o.status === 'cancelled').length
@@ -681,11 +682,12 @@ const App = {
 
         const inRitardo = lista.filter(o => aperto(o) && o.deliveryDate && o.deliveryDate < oggi);
         const oggiAperti = lista.filter(o => aperto(o) && o.deliveryDate === oggi);
-        const daPreparare = oggiAperti.filter(o => o.status === 'pending' || o.status === 'in_preparation' || o.status === 'confirmed').length;
+        const daPreparare = oggiAperti.filter(o => OrdersModule.fase(o) === 'prepare').length;
+        const daAssemblare = oggiAperti.filter(o => OrdersModule.fase(o) === 'assemble').length;
         const pronti = oggiAperti.filter(o => o.status === 'ready').length;
 
         this.updateElement('oggi-da-consegnare', oggiAperti.length);
-        this.updateElement('oggi-dettaglio', oggiAperti.length ? `${daPreparare} da preparare · ${pronti} pronti` : 'Niente da consegnare');
+        this.updateElement('oggi-dettaglio', oggiAperti.length ? `${daPreparare} da preparare · ${daAssemblare} da assemblare · ${pronti} pronti` : 'Niente da consegnare');
         this.updateElement('domani-n', lista.filter(o => aperto(o) && o.deliveryDate === domani).length);
         this.updateElement('oggi-consegnati', lista.filter(o => o.status === 'delivered' && o.deliveryDate === oggi).length);
 
@@ -945,8 +947,8 @@ const App = {
 
         // Stats header
         const todayOrders = orders.filter(o => o.deliveryDate === today).length;
-        const pending = orders.filter(o => o.status === 'pending').length;
-        const preparation = orders.filter(o => o.status === 'in_preparation').length;
+        const pending = orders.filter(o => OrdersModule.fase(o) === 'prepare').length;
+        const preparation = orders.filter(o => OrdersModule.fase(o) === 'assemble').length;
         const ready = orders.filter(o => o.status === 'ready').length;
         const delivered = orders.filter(o => o.status === 'delivered').length;
         const active = orders.filter(o => o.status !== 'delivered').length;
@@ -2059,7 +2061,156 @@ const App = {
             });
         });
 
-        this.displayPreparation(Object.values(byProduct));
+        this.prepOrdiniCorrenti = orders;
+        this.renderPreparazione(Object.values(byProduct));
+    },
+
+    // Sceglie la vista: "Per prodotto" (come prima) o "Per ordine" (assemblaggio)
+    renderPreparazione(products) {
+        this.aggiornaToggleVista();
+        if (this.prepVista === 'ordine') {
+            this.displayPreparationPerOrdine(this.prepOrdiniCorrenti || []);
+        } else {
+            this.displayPreparation(products);
+        }
+    },
+
+    impostaPrepVista(vista) {
+        this.prepVista = vista === 'ordine' ? 'ordine' : 'prodotto';
+        this.ricaricaPreparazione();
+    },
+
+    // Rinfresca la Preparazione sia con la data singola sia con il filtro mese/anno
+    ricaricaPreparazione() {
+        const data = document.getElementById('prep-date');
+        const mese = document.getElementById('prep-month-filter');
+        const anno = document.getElementById('prep-year-filter');
+        if (data && data.value) this.loadPreparation();
+        else if ((mese && mese.value) || (anno && anno.value)) this.applyPrepFilters();
+        else this.loadPreparation();
+    },
+
+    aggiornaToggleVista() {
+        const on = 'background:#563522; color:#fff;';
+        const off = 'background:#fdf1de; color:#563522;';
+        const p = document.getElementById('prep-vista-prodotto');
+        const o = document.getElementById('prep-vista-ordine');
+        if (p) p.style.cssText = this.prepVista === 'ordine' ? off : on;
+        if (o) o.style.cssText = this.prepVista === 'ordine' ? on : off;
+    },
+
+    // Vista "Per ordine": ogni ordine con i suoi prodotti da spuntare (controllo incrociato della sera)
+    displayPreparationPerOrdine(orders) {
+        const container = document.getElementById('preparation-list');
+        const ordinati = [...orders].sort((a, b) => this.chiaveOrarioPrep(a).localeCompare(this.chiaveOrarioPrep(b)) || String(a.orderNumber).localeCompare(String(b.orderNumber), undefined, {numeric: true}));
+        const scrollY = window.scrollY;
+
+        container.innerHTML = ordinati.map(order => {
+            const fase = OrdersModule.fase(order);
+            const pronto = order.status === 'ready';
+            const mancanti = OrdersModule.mancantiAssemblaggio(order);
+            const nonFatti = (order.items || []).filter(i => !i.prepared).length;
+            const fatti = (order.items || []).length - nonFatti;
+            const bordo = pronto ? '#16a34a' : (fase === 'assemble' ? '#f59e0b' : '#93c5fd');
+            const etichetta = pronto ? '<span class="text-xs font-bold px-2 py-1 rounded bg-green-100 text-green-800">✅ Pronto</span>'
+                : (fase === 'assemble' ? '<span class="text-xs font-bold px-2 py-1 rounded bg-amber-100 text-amber-800">Da assemblare</span>'
+                : '<span class="text-xs font-bold px-2 py-1 rounded bg-blue-100 text-blue-800">Da preparare</span>');
+            const righe = (order.items || []).map((item, idx) => {
+                const product = ProductsModule.getProductById(item.productId);
+                const nome = product ? product.name : 'Prodotto non trovato';
+                const qta = product ? Utils.formatProductQuantity(item.quantity, product, item) : item.quantity;
+                if (!item.prepared) {
+                    return `<div class="flex items-center justify-between gap-2 p-3 rounded-lg mb-2" style="background:#fee2e2; border:2px solid #ef4444;">
+                        <div><p class="font-bold" style="color:#991b1b;">${nome}</p><p class="text-sm" style="color:#991b1b;">${qta}</p></div>
+                        <span class="text-sm font-extrabold" style="color:#dc2626;">❌ MANCA, non ancora fatto</span></div>`;
+                }
+                if (item.assembled) {
+                    return `<button type="button" onclick="app.toggleAssemblato('${order.id}', ${idx})" class="w-full flex items-center justify-between gap-2 p-3 rounded-lg mb-2 text-left" style="background:#dcfce7; border:2px solid #16a34a;">
+                        <div><p class="font-bold" style="color:#166534;">${nome}</p><p class="text-sm" style="color:#166534;">${qta}</p></div>
+                        <span class="text-2xl">✅</span></button>`;
+                }
+                return `<button type="button" onclick="app.toggleAssemblato('${order.id}', ${idx})" class="w-full flex items-center justify-between gap-2 p-3 rounded-lg mb-2 text-left" style="background:#fff; border:2px solid #d6b98c;">
+                    <div><p class="font-bold" style="color:#563522;">${nome}</p><p class="text-sm text-gray-600">${qta}</p></div>
+                    <span class="text-2xl">⬜</span></button>`;
+            }).join('');
+            let azione;
+            if (pronto) {
+                azione = `<div class="flex gap-2"><button type="button" onclick="app.riapriOrdine('${order.id}')" class="flex-1 px-4 py-3 rounded-lg font-bold" style="background:#fdf1de; color:#563522;">↩️ Riapri</button>
+                    <button type="button" onclick="app.consegnaOrdine('${order.id}')" class="flex-1 px-4 py-3 rounded-lg font-bold text-white bg-gray-600">✓ Consegnato</button></div>`;
+            } else {
+                azione = `<button type="button" onclick="app.assemblaOrdine('${order.id}')" ${mancanti > 0 ? 'disabled' : ''} class="w-full px-4 py-3 rounded-lg font-bold text-lg text-white ${mancanti > 0 ? 'bg-gray-400 cursor-not-allowed' : 'bg-green-600 hover:bg-green-700'}">✓ Ordine assemblato${mancanti > 0 ? ` (manca ${mancanti})` : ''}</button>`;
+            }
+            return `<div id="prep-ord-${order.id}" class="bg-white rounded-xl shadow p-4" style="border-left:8px solid ${bordo};">
+                <div class="flex items-start justify-between gap-2 mb-3">
+                    <div><p class="text-3xl font-extrabold" style="color:#563522;">#${order.orderNumber || 'N/A'}</p>
+                        <p class="font-bold">${CustomersModule.getFullName(order.customerId)}</p>
+                        ${this.orarioPrep(order) ? `<p class="text-sm font-medium" style="color:#563522;">${this.orarioPrep(order)}</p>` : ''}</div>
+                    <div class="text-right">${etichetta}<p class="text-xs text-gray-500 mt-1">${fatti}/${(order.items || []).length} fatti</p></div>
+                </div>
+                ${righe}
+                <div class="mt-3">${azione}</div>
+            </div>`;
+        }).join('');
+        window.scrollTo(0, scrollY);
+    },
+
+    toggleAssemblato(orderId, itemIndex) {
+        const order = OrdersModule.getOrderById(orderId);
+        if (!order || !order.items[itemIndex]) return;
+        if (order.status === 'ready') {
+            Utils.showToast("Ordine già pronto: premi 'Riapri' per modificarlo", "warning");
+            return;
+        }
+        OrdersModule.setItemAssembled(orderId, itemIndex, !order.items[itemIndex].assembled);
+        this.ricaricaPreparazione();
+    },
+
+    assemblaOrdine(orderId) {
+        if (!OrdersModule.markOrderAssembled(orderId)) {
+            Utils.showToast("⚠️ Mancano ancora dei prodotti da spuntare", "warning");
+            this.ricaricaPreparazione();
+            return;
+        }
+        this.ricaricaPreparazione();
+        this.loadOrders();
+        this.loadDashboard();
+        Utils.showToast("✅ Ordine assemblato: ora è Pronto", "success");
+    },
+
+    riapriOrdine(orderId) {
+        OrdersModule.riapriAssemblaggio(orderId);
+        this.ricaricaPreparazione();
+        this.loadOrders();
+        this.loadDashboard();
+    },
+
+    // Dalla lista ordini: apre la Preparazione, vista "Per ordine", sulla data di quell'ordine
+    vaiAssemblaggio(orderId) {
+        const order = OrdersModule.getOrderById(orderId);
+        if (!order) return;
+        this.switchTab('preparation');
+        const m = document.getElementById('prep-month-filter'); if (m) m.value = '';
+        const y = document.getElementById('prep-year-filter'); if (y) y.value = '';
+        document.getElementById('prep-date').value = order.deliveryDate || Utils.today();
+        this.prepVista = 'ordine';
+        this.ricaricaPreparazione();
+        const el = document.getElementById('prep-ord-' + orderId);
+        if (el) el.scrollIntoView({ block: 'start' });
+    },
+
+    // "Consegnato" sempre disponibile; se l'ordine non è pronto chiede conferma
+    consegnaOrdine(orderId) {
+        const order = OrdersModule.getOrderById(orderId);
+        if (!order || order.status === 'delivered' || order.status === 'cancelled') return;
+        if (order.status !== 'ready') {
+            const fase = OrdersModule.fase(order);
+            const motivo = fase === 'prepare' ? 'ha ancora prodotti da preparare' : 'non è stato assemblato';
+            if (!confirm(`⚠️ L'ordine #${order.orderNumber || ''} ${motivo}.\n\nSegnarlo comunque come consegnato?`)) return;
+        }
+        OrdersModule.changeOrderStatus(orderId, 'delivered');
+        this.loadOrders();
+        this.loadDashboard();
+        this.ricaricaPreparazione();
     },
 
     // Pulsanti "Oggi" e "Domani" della Preparazione
@@ -2531,7 +2682,8 @@ const App = {
             });
         });
 
-        this.displayPreparation(Object.values(byProduct));
+        this.prepOrdiniCorrenti = orders;
+        this.renderPreparazione(Object.values(byProduct));
     },
 
     applyModFilters() {
@@ -2665,19 +2817,18 @@ const App = {
             return;
         }
 
+        // Le tre fasi: Da preparare → Da assemblare → Pronto (poi Consegnato)
         const statusColors = {
-            pending: 'bg-yellow-100 text-yellow-800',
-            confirmed: 'bg-blue-100 text-blue-800',
-            in_preparation: 'bg-purple-100 text-purple-800',
+            prepare: 'bg-blue-100 text-blue-800',
+            assemble: 'bg-amber-100 text-amber-800',
             ready: 'bg-green-100 text-green-800',
             delivered: 'bg-gray-100 text-gray-800',
             cancelled: 'bg-red-100 text-red-800'
         };
 
         const statusNames = {
-            pending: 'In attesa',
-            confirmed: 'Confermato',
-            in_preparation: 'In preparazione',
+            prepare: 'Da preparare',
+            assemble: 'Da assemblare',
             ready: 'Pronto',
             delivered: 'Consegnato',
             cancelled: 'Annullato'
@@ -2751,7 +2902,7 @@ const App = {
                                 <div class="flex justify-between items-start mb-2">
                                     <div class="flex-1 mr-4">
                                         <h3 class="font-bold text-lg">
-                                            #${o.orderNumber || 'N/A'} - ${customerName}
+                                            <span class="text-2xl font-extrabold" style="color:#563522;">#${o.orderNumber || 'N/A'}</span> ${customerName}
                                             ${o.modifications ? '<span class="ml-2 bg-orange-500 text-white px-2 py-1 rounded-full text-xs">⚠️ Da modificare</span>' : ''}
                                             ${o.deliveryDate && o.deliveryDate < today && o.status !== 'delivered' ? '<span class="ml-2 bg-red-500 text-white px-2 py-1 rounded-full text-xs">📅 Data passata</span>' : ''}
                                             ${o.deposit > 0 ? (o.depositPaid ? '<span class="ml-2 bg-green-500 text-white px-2 py-1 rounded-full text-xs">✓ Acconto</span>' : '<span class="ml-2 bg-yellow-500 text-white px-2 py-1 rounded-full text-xs">⚠️ Acconto richiesto</span>') : ''}
@@ -2788,16 +2939,16 @@ const App = {
                                     <div class="text-right">
                                         <p class="text-2xl font-bold text-blue-600">${Utils.formatPrice(o.totalAmount)}</p>
                                         ${o.deposit > 0 && !o.depositPaid ? `<p class="text-sm text-orange-600 font-medium">Residuo: ${Utils.formatPrice(o.totalAmount - o.deposit)}</p>` : ''}
-                                        <span class="text-xs px-2 py-1 rounded ${statusColors[o.status]}">${statusNames[o.status]}</span>
+                                        <span class="text-xs px-2 py-1 rounded font-bold ${statusColors[OrdersModule.fase(o)]}">${statusNames[OrdersModule.fase(o)]}</span>
                                     </div>
                                 </div>
                             
                                 <div class="flex gap-2 mt-3">
-                                    ${o.status === 'pending' ? `<button onclick="event.stopPropagation(); OrdersModule.changeOrderStatus('${o.id}', 'in_preparation'); app.loadOrders(); app.loadDashboard()" class="text-sm px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">✓ Conferma</button>` : ''}
-                                    
-                                    ${o.status === 'confirmed' || o.status === 'in_preparation' ? `<button onclick="event.stopPropagation(); app.markOrderAsReady('${o.id}')" class="text-xs px-3 py-1 bg-green-600 text-white rounded hover:bg-green-700">✓ Pronto</button>` : ''}
-                                    
-                                    ${o.status === 'ready' ? `<button onclick="event.stopPropagation(); OrdersModule.changeOrderStatus('${o.id}', 'delivered'); app.loadOrders(); app.loadDashboard()" class="text-sm px-4 py-2 bg-gray-600 text-white rounded hover:bg-gray-700">✓ Consegnato</button>` : ''}
+                                    ${OrdersModule.fase(o) === 'assemble' ? `<button onclick="event.stopPropagation(); app.vaiAssemblaggio('${o.id}')" class="text-sm px-4 py-2 bg-amber-500 text-white rounded hover:bg-amber-600 font-bold">📦 Assembla</button>` : ''}
+
+                                    ${o.status === 'ready' ? `<button onclick="event.stopPropagation(); app.consegnaOrdine('${o.id}')" class="text-sm px-4 py-2 bg-gray-600 text-white rounded hover:bg-gray-700">✓ Consegnato</button>` : ''}
+
+                                    ${o.status !== 'ready' && o.status !== 'delivered' && o.status !== 'cancelled' ? `<button onclick="event.stopPropagation(); app.consegnaOrdine('${o.id}')" class="text-xs px-3 py-1 bg-gray-100 text-gray-700 border border-gray-300 rounded hover:bg-gray-200">✓ Consegnato</button>` : ''}
                                     
                                     ${o.status === 'delivered' ? `<button onclick="event.stopPropagation(); app.undoDelivery('${o.id}')" class="text-xs px-3 py-1 bg-orange-600 text-white rounded hover:bg-orange-700">↩️ Annulla consegna</button>` : ''}
                                     
@@ -2887,6 +3038,10 @@ const App = {
         // 1. Stato
         if (stato === 'active') {
             orders = orders.filter(o => o.status !== 'delivered' && o.status !== 'cancelled');
+        } else if (stato === 'pending') {
+            orders = orders.filter(o => OrdersModule.fase(o) === 'prepare');
+        } else if (stato === 'in_preparation') {
+            orders = orders.filter(o => OrdersModule.fase(o) === 'assemble');
         } else if (stato !== 'all') {
             orders = orders.filter(o => o.status === stato);
         }
@@ -4331,25 +4486,24 @@ const App = {
         }
 
         const statusColors = {
-            pending: "bg-yellow-500",
-            confirmed: "bg-blue-500",
-            in_preparation: "bg-purple-500",
+            prepare: "bg-blue-500",
+            assemble: "bg-amber-500",
             ready: "bg-green-500",
             delivered: "bg-gray-500",
             cancelled: "bg-red-500"
         };
 
         const statusNames = {
-            pending: "In attesa",
-            confirmed: "Confermato",
-            in_preparation: "In preparazione",
+            prepare: "Da preparare",
+            assemble: "Da assemblare",
             ready: "Pronto",
             delivered: "Consegnato",
             cancelled: "Annullato"
         };
 
-        const statusColor = statusColors[order.status] || "bg-gray-500";
-        const statusName = statusNames[order.status] || order.status;
+        const faseOrdine = OrdersModule.fase(order);
+        const statusColor = statusColors[faseOrdine] || "bg-gray-500";
+        const statusName = statusNames[faseOrdine] || order.status;
 
         const content = document.getElementById('order-details-content');
         content.innerHTML = `
