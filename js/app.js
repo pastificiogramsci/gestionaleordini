@@ -5238,7 +5238,7 @@ const App = {
         }).join('');
     },
 
-    // Una riga dell'elenco: tocchi il prodotto per modificarlo, l'interruttore lo attiva/disattiva
+    // Una riga dell'elenco: tocchi il nome per modificare il prodotto, il prezzo per cambiarlo subito, l'interruttore lo attiva/disattiva
     renderProductCard(product) {
         const attivo = !!product.active;
         let modo = '';
@@ -5247,24 +5247,80 @@ const App = {
         else if (product.mode === 'pieces') modo = 'Pezzi';
         if (!attivo) modo = (modo ? modo + ' · ' : '') + 'Non attivo';
 
-        return `
-        <div class="flex items-center gap-3 rounded-xl px-3 py-3 mt-2"
-             style="background:#fff; border:1px solid #f0dcc0; ${attivo ? '' : 'opacity:.55;'}">
-            <button type="button" onclick="app.editProduct('${product.id}')" class="flex-1 min-w-0 flex items-center justify-between gap-3 text-left">
-                <span class="min-w-0">
-                    <span class="block font-bold truncate" style="color:#563522;">${this._escProd(product.name)}</span>
-                    <span class="block text-xs" style="color:#8b6f47;">${this._escProd(modo)}</span>
-                </span>
-                <span class="text-right whitespace-nowrap font-bold" style="color:#563522;">
-                    ${Utils.formatPrice(product.price)}<span class="block text-xs font-normal" style="color:#8b6f47;">/${this._escProd(product.unit)}</span>
-                </span>
-            </button>
+        const inModifica = this.prezzoInModifica === product.id;
+        const interruttore = `
             <button type="button" role="switch" aria-checked="${attivo}" aria-label="${attivo ? 'Disattiva' : 'Attiva'} ${this._escProd(product.name)}"
                     onclick="app.toggleProductActive('${product.id}')"
-                    class="relative flex-shrink-0" style="width:46px; height:26px; border-radius:13px; background:${attivo ? '#5aa469' : '#c9c0b3'};">
-                <span style="position:absolute; top:3px; ${attivo ? 'right:3px;' : 'left:3px;'} width:20px; height:20px; border-radius:50%; background:#fff;"></span>
-            </button>
+                    class="relative flex-shrink-0 flex items-center justify-center" style="width:52px; background:transparent;">
+                <span style="display:block; position:relative; width:46px; height:26px; border-radius:13px; background:${attivo ? '#5aa469' : '#c9c0b3'};">
+                    <span style="position:absolute; top:3px; ${attivo ? 'right:3px;' : 'left:3px;'} width:20px; height:20px; border-radius:50%; background:#fff;"></span>
+                </span>
+            </button>`;
+
+        const nomeEModo = `
+                <span class="min-w-0 block">
+                    <span class="block font-bold truncate" style="color:#563522;">${this._escProd(product.name)}</span>
+                    <span class="block text-xs" style="color:#8b6f47;">${this._escProd(modo)}</span>
+                </span>`;
+
+        if (inModifica) {
+            return `
+        <div class="rounded-xl px-3 py-3 mt-2" style="background:#fff; border:2px solid #563522; ${attivo ? '' : 'opacity:.85;'}">
+            <div class="flex items-center gap-3">
+                <div class="flex-1 min-w-0">${nomeEModo}</div>
+                ${interruttore}
+            </div>
+            <div class="flex items-center gap-2 mt-2">
+                <span class="font-bold" style="color:#563522;">€</span>
+                <input type="text" inputmode="decimal" id="prezzo-inline" value="${this._escProd(String(product.price).replace('.', ','))}"
+                       onkeydown="if(event.key==='Enter'){app.salvaPrezzoInline('${product.id}');}else if(event.key==='Escape'){app.annullaPrezzoInline();}"
+                       class="min-w-0 px-3 py-2 border-2 rounded-lg font-bold" style="width:7rem; border-color:#563522;">
+                <span class="text-sm" style="color:#8b6f47;">/${this._escProd(product.unit)}</span>
+                <button type="button" onclick="app.salvaPrezzoInline('${product.id}')" class="px-4 py-2 rounded-lg font-bold text-white" style="background:#5aa469;">✓ Salva</button>
+                <button type="button" onclick="app.annullaPrezzoInline()" class="px-3 py-2 rounded-lg font-bold" style="background:#e5dccd; color:#563522;">✕</button>
+            </div>
         </div>`;
+        }
+
+        return `
+        <div class="flex items-center gap-2 rounded-xl px-3 py-2 mt-2"
+             style="background:#fff; border:1px solid #f0dcc0; ${attivo ? '' : 'opacity:.55;'}">
+            <button type="button" onclick="app.editProduct('${product.id}')" class="flex-1 min-w-0 text-left">${nomeEModo}</button>
+            <button type="button" onclick="app.modificaPrezzo('${product.id}')" aria-label="Cambia prezzo di ${this._escProd(product.name)}"
+                    class="whitespace-nowrap font-bold text-right rounded-lg px-2" style="color:#563522; background:#fdf1de; border:1px solid #e3cfae;">
+                ${Utils.formatPrice(product.price)}<span class="block text-xs font-normal" style="color:#8b6f47;">/${this._escProd(product.unit)} ✎</span>
+            </button>
+            ${interruttore}
+        </div>`;
+    },
+
+    // Cambio veloce del prezzo, senza aprire il prodotto
+    modificaPrezzo(productId) {
+        this.prezzoInModifica = productId;
+        this.displayProductsByCategory();
+        const campo = document.getElementById('prezzo-inline');
+        if (campo) { campo.focus(); campo.select(); }
+    },
+
+    annullaPrezzoInline() {
+        this.prezzoInModifica = null;
+        this.displayProductsByCategory();
+    },
+
+    salvaPrezzoInline(productId) {
+        const campo = document.getElementById('prezzo-inline');
+        if (!campo) return;
+        const nuovo = parseFloat(String(campo.value).trim().replace(',', '.'));
+        if (!isFinite(nuovo) || nuovo <= 0) {
+            Utils.showToast('❌ Scrivi un prezzo valido (es. 15,90)', 'error');
+            return;
+        }
+        const prodotto = ProductsModule.getProductById(productId);
+        if (prodotto && nuovo !== prodotto.price) {
+            ProductsModule.updateProduct(productId, { price: nuovo });
+        }
+        this.prezzoInModifica = null;
+        this.loadProducts();
     },
 
     filterProductsByCategory(category) {
