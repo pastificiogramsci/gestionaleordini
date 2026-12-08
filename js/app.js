@@ -3000,8 +3000,36 @@ const App = {
     },
 
     filterOrders(status) {
+        // Toccare di nuovo lo stesso riquadro riporta a "tutti gli ordini da fare"
+        if (this.currentOrderFilter === status && status !== 'active') status = 'active';
         this.currentOrderFilter = status;
         this.applyOrderFilters();
+    },
+
+    // Evidenzia il pulsante del periodo (Oggi, Domani, Settimana, Mese, Tutti) in base alle date impostate
+    evidenziaPeriodo() {
+        const box = document.getElementById('order-period-chips');
+        if (!box) return;
+        const da = document.getElementById('order-date-from').value;
+        const a = document.getElementById('order-date-to').value;
+        const oggi = new Date();
+        const giorno = d => this.dataLocale(d);
+        const domani = new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate() + 1);
+        const lunedi = new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate() - ((oggi.getDay() + 6) % 7));
+        const domenica = new Date(lunedi.getFullYear(), lunedi.getMonth(), lunedi.getDate() + 6);
+        const mese1 = new Date(oggi.getFullYear(), oggi.getMonth(), 1);
+        const mese2 = new Date(oggi.getFullYear(), oggi.getMonth() + 1, 0);
+        let attivo = '';
+        if (!da && !a) attivo = 'all';
+        else if (da === giorno(oggi) && a === da) attivo = 'today';
+        else if (da === giorno(domani) && a === da) attivo = 'tomorrow';
+        else if (da === giorno(lunedi) && a === giorno(domenica)) attivo = 'week';
+        else if (da === giorno(mese1) && a === giorno(mese2)) attivo = 'month';
+        box.querySelectorAll('button[data-periodo]').forEach(b => {
+            const on = b.dataset.periodo === attivo;
+            b.style.background = on ? '#563522' : '#f6e0bb';
+            b.style.color = on ? '#fff' : '#563522';
+        });
     },
 
     setOrderPeriod(tipo) {
@@ -3079,6 +3107,7 @@ const App = {
 
         this.displayOrders(orders);
         this.updateFilterButtons();
+        this.evidenziaPeriodo();
         this.updateOrdersFilterSummary(orders.length, stato, cliente, da, a);
     },
 
@@ -3089,8 +3118,8 @@ const App = {
 
         const nomiStato = {
             active: 'Da fare',
-            pending: 'In attesa',
-            in_preparation: 'In preparazione',
+            pending: 'Da preparare',
+            in_preparation: 'Da assemblare',
             ready: 'Pronti',
             delivered: 'Consegnati',
             all: 'Tutti'
