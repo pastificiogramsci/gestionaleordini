@@ -2122,7 +2122,8 @@ const App = {
                 if (!item.prepared) {
                     return `<div class="flex items-center justify-between gap-2 p-3 rounded-lg mb-2" style="background:#fee2e2; border:2px solid #ef4444;">
                         <div><p class="font-bold" style="color:#991b1b;">${nome}</p><p class="text-sm" style="color:#991b1b;">${qta}</p></div>
-                        <span class="text-sm font-extrabold" style="color:#dc2626;">❌ MANCA, non ancora fatto</span></div>`;
+                        <div class="text-right"><span class="block text-sm font-extrabold mb-1" style="color:#dc2626;">❌ MANCA, non ancora fatto</span>
+                        <button type="button" onclick="app.markItemPrepared('${order.id}', ${idx})" class="px-4 py-2 rounded-lg font-bold text-white bg-green-600 hover:bg-green-700">✓ Fatto</button></div></div>`;
                 }
                 if (item.assembled) {
                     return `<button type="button" onclick="app.toggleAssemblato('${order.id}', ${idx})" class="w-full flex items-center justify-between gap-2 p-3 rounded-lg mb-2 text-left" style="background:#dcfce7; border:2px solid #16a34a;">
@@ -2480,7 +2481,7 @@ const App = {
         }
 
         OrdersModule.markItemPrepared(orderId, itemIndex);
-        this.loadPreparation();
+        this.ricaricaPreparazione();
         this.loadDashboard();
     },
 
@@ -2500,7 +2501,7 @@ const App = {
                 localStorage.removeItem(key);
             }
 
-            this.loadPreparation();
+            this.ricaricaPreparazione();
             this.loadDashboard();
             Utils.showToast("✅ Preparazione annullata", "success");
         }
