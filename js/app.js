@@ -484,7 +484,7 @@ const App = {
                 box.innerHTML = '';
             } else {
                 const mostraTutti = !!this._premiHomeAperti;
-                const visibili = mostraTutti ? elenco : elenco.slice(0, 4);
+                const visibili = mostraTutti ? elenco : elenco.slice(0, 3);
                 const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
                 box.innerHTML = `
                     <div class="text-sm font-bold mb-1" style="color:#16a34a;">🎁 Premi da ritirare (${totale})</div>
@@ -493,7 +493,7 @@ const App = {
                             <span class="font-medium text-gray-900">${esc(c.nome)}</span>
                             <span class="font-bold text-green-600">${c.n === 1 ? '1 premio' : c.n + ' premi'} ›</span>
                         </button>`).join('')}
-                    ${totale > 4 ? `<button onclick="app.togglePremiHome()" class="w-full mt-2 py-2 rounded-lg text-sm font-bold" style="background:#fdf1de; color:#563522;">${mostraTutti ? 'Mostra meno' : `Mostra tutti (${totale})`}</button>` : ''}`;
+                    ${totale > 3 ? `<button onclick="app.togglePremiHome()" class="w-full mt-2 py-2 rounded-lg text-sm font-bold" style="background:#fdf1de; color:#563522;">${mostraTutti ? 'Mostra meno' : `Mostra tutti (${totale})`}</button>` : ''}`;
                 box.classList.remove('hidden');
             }
         }
