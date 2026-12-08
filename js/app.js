@@ -513,6 +513,8 @@ const App = {
         const out = document.getElementById('banco-risultati');
         if (!campo || !out) return;
         const q = campo.value.trim();
+        const chiudi = document.getElementById('banco-chiudi');
+        if (chiudi) chiudi.classList.toggle('hidden', campo.value.length === 0);
         if (q.length < 2) { out.innerHTML = ''; return; }
 
         const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -542,13 +544,105 @@ const App = {
                 </div>
                 ${premi ? `<p class="font-bold text-green-700 mt-1">🎁 Ha ${premi === 1 ? '1 premio' : premi + ' premi'} da ritirare!</p>
                 <button onclick="app.showAvailableRewards('${c.id}')" class="w-full mt-2 bg-green-600 text-white font-bold text-lg py-3 rounded-lg">🎁 Riscuoti premio${premi > 1 ? ` (${premi})` : ''}</button>` : ''}
-                <div class="grid grid-cols-3 gap-2 mt-2">
+                <div class="grid grid-cols-4 gap-2 mt-2">
                     <button onclick="app.bancoAggiungiBollini('${c.id}', 1)" class="bg-purple-600 text-white py-2 rounded-lg font-bold">+1</button>
                     <button onclick="app.bancoAggiungiBollini('${c.id}', 2)" class="bg-purple-600 text-white py-2 rounded-lg font-bold">+2</button>
                     <button onclick="app.bancoAggiungiBollini('${c.id}', 3)" class="bg-purple-600 text-white py-2 rounded-lg font-bold">+3</button>
+                    <button onclick="app.bancoBolliniN('${c.id}')" class="bg-purple-800 text-white py-2 rounded-lg font-bold">+N</button>
                 </div>
             </div>`;
         }).join('');
+    },
+
+    // ✕ accanto alla ricerca: svuota il campo e chiude la scheda del cliente
+    chiudiBanco() {
+        const campo = document.getElementById('banco-cerca');
+        const out = document.getElementById('banco-risultati');
+        const vecchia = document.getElementById('banco-bollini-overlay');
+        if (vecchia) vecchia.remove();
+        if (campo) campo.value = '';
+        if (out) out.innerHTML = '';
+        const chiudi = document.getElementById('banco-chiudi');
+        if (chiudi) chiudi.classList.add('hidden');
+    },
+
+    // "+N": per quando servono più di 3 bollini (si può scrivere anche la spesa in euro)
+    bancoBolliniN(customerId) {
+        const vecchia = document.getElementById('banco-bollini-overlay');
+        if (vecchia) vecchia.remove();
+        const customer = CustomersModule.getCustomerById(customerId);
+        const nome = customer ? `${customer.firstName || ''} ${customer.lastName || ''}`.trim() : 'cliente';
+        const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const div = document.createElement('div');
+        div.id = 'banco-bollini-overlay';
+        div.innerHTML = `
+        <div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" onclick="document.getElementById('banco-bollini-overlay').remove()">
+            <div class="rounded-lg p-5 max-w-sm w-full" style="background:#f9dcb1;" onclick="event.stopPropagation()">
+                <h3 class="font-bold text-lg mb-3" style="color:#563522;">⭐ Bollini per ${esc(nome)}</h3>
+                <label class="block text-sm font-bold mb-1" style="color:#563522;">Quanti bollini?</label>
+                <input type="number" id="banco-bollini-n" min="1" max="50" inputmode="numeric" placeholder="Es. 4"
+                    class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg text-xl bg-white focus:outline-none">
+                <label class="block text-sm font-bold mt-3 mb-1" style="color:#563522;">Oppure scrivi la spesa in euro</label>
+                <input type="number" id="banco-bollini-euro" min="0" step="0.01" inputmode="decimal" placeholder="Es. 85"
+                    oninput="app.bancoBolliniDaEuro()"
+                    class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg text-xl bg-white focus:outline-none">
+                <p id="banco-bollini-info" class="text-sm mt-2" style="color:#563522;">1 bollino ogni 20 euro.</p>
+                <div class="grid grid-cols-2 gap-2 mt-4">
+                    <button type="button" onclick="document.getElementById('banco-bollini-overlay').remove()" class="py-3 rounded-lg font-bold bg-white" style="color:#563522;">Annulla</button>
+                    <button type="button" onclick="app.bancoConfermaBolliniN('${customerId}')" class="py-3 rounded-lg font-bold text-white" style="background:#7e22ce;">Aggiungi</button>
+                </div>
+            </div>
+        </div>`;
+        document.body.appendChild(div);
+        setTimeout(() => { const i = document.getElementById('banco-bollini-n'); if (i) i.focus(); }, 50);
+    },
+
+    bancoBolliniDaEuro() {
+        const euro = parseFloat(document.getElementById('banco-bollini-euro').value);
+        const campo = document.getElementById('banco-bollini-n');
+        const info = document.getElementById('banco-bollini-info');
+        if (!euro || euro < 0) { if (info) info.textContent = '1 bollino ogni 20 euro.'; return; }
+        const n = Math.floor(euro / 20);
+        campo.value = n > 0 ? n : '';
+        if (info) info.textContent = n > 0 ? `${euro} euro = ${n} ${n === 1 ? 'bollino' : 'bollini'} (1 ogni 20 euro).` : 'Sotto i 20 euro non c\'è nessun bollino.';
+    },
+
+    // Sopra i 10 bollini scritti a mano chiede "Sicuro?" (di solito è un errore di battitura)
+    chiediConfermaMoltiBollini(customerId, n, azioneSi) {
+        const vecchia = document.getElementById('molti-bollini-overlay');
+        if (vecchia) vecchia.remove();
+        const customer = CustomersModule.getCustomerById(customerId);
+        const nome = customer ? `${customer.firstName || ''} ${customer.lastName || ''}`.trim() : 'il cliente';
+        const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const div = document.createElement('div');
+        div.id = 'molti-bollini-overlay';
+        div.innerHTML = `
+        <div class="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4" style="z-index:60;">
+            <div class="rounded-lg p-5 max-w-sm w-full" style="background:#f9dcb1;">
+                <h3 class="font-bold text-lg mb-2" style="color:#563522;">⚠️ Sicuro di aver scritto il numero corretto?</h3>
+                <p class="mb-4" style="color:#563522;">Stai per aggiungere <b>${n} bollini</b> a ${esc(nome)}. Sono tanti: corrispondono a circa ${n * 20} euro di spesa.</p>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="document.getElementById('molti-bollini-overlay').remove()" class="py-3 rounded-lg font-bold bg-white" style="color:#563522;">Correggi</button>
+                    <button type="button" onclick="${azioneSi}" class="py-3 rounded-lg font-bold text-white" style="background:#7e22ce;">Sì, aggiungi ${n}</button>
+                </div>
+            </div>
+        </div>`;
+        document.body.appendChild(div);
+    },
+
+    bancoConfermaBolliniN(customerId, confermato = false) {
+        const n = parseInt(document.getElementById('banco-bollini-n').value, 10);
+        if (!n || n < 1) { Utils.showToast("Scrivi quanti bollini", "error"); return; }
+        if (n > 50) { Utils.showToast("Sono troppi: controlla il numero", "error"); return; }
+        if (n > 10 && confermato !== true) {
+            this.chiediConfermaMoltiBollini(customerId, n, `app.bancoConfermaBolliniN('${customerId}', true)`);
+            return;
+        }
+        const conf = document.getElementById('molti-bollini-overlay');
+        if (conf) conf.remove();
+        const finestra = document.getElementById('banco-bollini-overlay');
+        if (finestra) finestra.remove();
+        this.bancoAggiungiBollini(customerId, n);
     },
 
     bancoAggiungiBollini(customerId, n) {
@@ -1245,12 +1339,18 @@ const App = {
         this.openModal('custom-stamps-modal');
     },
 
-    saveCustomStamps() {
+    saveCustomStamps(confermato = false) {
         const qty = parseInt(document.getElementById('custom-stamps-input').value);
         if (!qty || qty < 1) {
             Utils.showToast("Inserisci un numero valido", "error");
             return;
         }
+        if (qty > 10 && confermato !== true) {
+            this.chiediConfermaMoltiBollini(this.currentFidelityCustomer, qty, "app.saveCustomStamps(true)");
+            return;
+        }
+        const conf = document.getElementById('molti-bollini-overlay');
+        if (conf) conf.remove();
 
         // L'avviso WhatsApp lo propone già addStamps (un solo riquadro)
         FidelityModule.addStamps(this.currentFidelityCustomer, qty);
