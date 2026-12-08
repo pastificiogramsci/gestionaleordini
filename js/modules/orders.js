@@ -137,13 +137,17 @@ const OrdersModule = {
         }
 
         // Preserva flag prepared degli item esistenti
+        let prodottiCambiati = false;
         if (updates.items) {
             updates.items = updates.items.map(newItem => {
                 const oldItem = order.items.find(i => i.productId === newItem.productId);
+                const stessaQuantita = oldItem && oldItem.quantity === newItem.quantity;
+                if (!stessaQuantita) prodottiCambiati = true;
                 return {
                     ...newItem,
                     prepared: oldItem ? oldItem.prepared : false,
-                    preparedAt: oldItem ? oldItem.preparedAt : undefined
+                    preparedAt: oldItem ? oldItem.preparedAt : undefined,
+                    assembled: oldItem && stessaQuantita ? !!oldItem.assembled : false
                 };
             });
 
@@ -156,6 +160,11 @@ const OrdersModule = {
 
         Object.assign(order, updates);
         order.updatedAt = new Date().toISOString();
+
+        // Un ordine "pronto" a cui si aggiunge un prodotto non fatto, o si cambia una quantità, torna in lavorazione
+        if (order.status === this.ORDER_STATUS.READY && (prodottiCambiati || (order.items || []).some(i => !i.prepared))) {
+            order.status = this.ORDER_STATUS.IN_PREPARATION;
+        }
 
         console.log("💾 Salvataggio ordine...");
         await this.saveOrders();
@@ -213,15 +222,6 @@ const OrdersModule = {
 
         if (newStatus === this.ORDER_STATUS.DELIVERED) {
             order.deliveredAt = new Date().toISOString();
-        }
-
-        // Se passa a in_preparation e tutto è già preparato → vai direttamente a ready
-        if (newStatus === this.ORDER_STATUS.IN_PREPARATION) {
-            const allPrepared = order.items.every(item => item.prepared);
-            if (allPrepared) {
-                order.status = this.ORDER_STATUS.READY;
-                newStatus = this.ORDER_STATUS.READY;
-            }
         }
 
         this.saveOrders();
@@ -385,13 +385,7 @@ const OrdersModule = {
         if (allDone) {
             delete order.modifications;
 
-            // Se ordine era in_preparation e tutti item preparati, torna ready
-            if (order.status === this.ORDER_STATUS.IN_PREPARATION) {
-                const allPrepared = order.items.every(item => item.prepared);
-                if (allPrepared) {
-                    this.changeOrderStatus(orderId, this.ORDER_STATUS.READY);
-                }
-            }
+            // ("Pronto" ora lo decide solo chi assembla l'ordine: niente passaggio automatico)
         }
 
         this.saveOrders();
@@ -486,7 +480,57 @@ const OrdersModule = {
         const adesso = new Date().toISOString();
         item.prepared = valore;
         item.preparedAt = adesso;
+        if (!valore) item.assembled = false;
         order.updatedAt = adesso;
+    },
+
+    // In che punto del percorso è un ordine: 'prepare' (da preparare), 'assemble' (da assemblare),
+    // 'ready' (pronto), 'delivered', 'cancelled'
+    fase(order) {
+        if (!order) return 'prepare';
+        if (order.status === this.ORDER_STATUS.DELIVERED) return 'delivered';
+        if (order.status === this.ORDER_STATUS.CANCELLED) return 'cancelled';
+        if (order.status === this.ORDER_STATUS.READY) return 'ready';
+        const items = order.items || [];
+        return items.length > 0 && items.every(i => i.prepared) ? 'assemble' : 'prepare';
+    },
+
+    // Spunta / toglie "contenitore trovato" su un prodotto dell'ordine (solo se il prodotto è già stato preparato)
+    setItemAssembled(orderId, itemIndex, valore) {
+        const order = this.getOrderById(orderId);
+        if (!order || !order.items[itemIndex]) return false;
+        if (order.status === this.ORDER_STATUS.DELIVERED || order.status === this.ORDER_STATUS.CANCELLED) return false;
+        const item = order.items[itemIndex];
+        if (valore && !item.prepared) return false;
+        item.assembled = !!valore;
+        order.updatedAt = new Date().toISOString();
+        this.saveOrders();
+        return true;
+    },
+
+    // Quanti prodotti mancano prima di poter dire "assemblato" (non fatti o non spuntati)
+    mancantiAssemblaggio(order) {
+        return (order.items || []).filter(i => !i.prepared || !i.assembled).length;
+    },
+
+    // "✓ Ordine assemblato": l'ordine diventa Pronto (solo se tutti i prodotti sono fatti e spuntati)
+    markOrderAssembled(orderId) {
+        const order = this.getOrderById(orderId);
+        if (!order) return false;
+        if (order.status === this.ORDER_STATUS.DELIVERED || order.status === this.ORDER_STATUS.CANCELLED) return false;
+        if (this.mancantiAssemblaggio(order) > 0) return false;
+        this.changeOrderStatus(orderId, this.ORDER_STATUS.READY);
+        return true;
+    },
+
+    // "↩️ Riapri": l'ordine pronto torna da assemblare (le spunte restano)
+    riapriAssemblaggio(orderId) {
+        const order = this.getOrderById(orderId);
+        if (!order || order.status !== this.ORDER_STATUS.READY) return false;
+        order.status = this.ORDER_STATUS.IN_PREPARATION;
+        order.updatedAt = new Date().toISOString();
+        this.saveOrders();
+        return true;
     },
 
     markItemPrepared(orderId, itemIndex) {
@@ -495,12 +539,7 @@ const OrdersModule = {
 
         this.impostaPreparato(order, order.items[itemIndex], true);
 
-        // Controlla se tutti preparati
-        const allPrepared = order.items.every(item => item.prepared);
-        if (allPrepared && order.status === this.ORDER_STATUS.IN_PREPARATION) {
-            this.changeOrderStatus(orderId, this.ORDER_STATUS.READY);
-        }
-
+        // "Pronto" non scatta più da solo: quando tutti i prodotti sono fatti l'ordine è "Da assemblare"
         this.saveOrders();
         return order;
     },
@@ -534,13 +573,6 @@ const OrdersModule = {
                 }
             });
 
-            // Se tutto preparato E ordine confermato/in_preparation, vai a ready
-            if (order.items.every(i => i.prepared)) {
-                if (order.status === this.ORDER_STATUS.IN_PREPARATION) {
-                    this.changeOrderStatus(order.id, this.ORDER_STATUS.READY);
-                }
-                // Se pending, non fare nulla - passerà automaticamente a ready quando confermi
-            }
         });
 
         this.saveOrders();
