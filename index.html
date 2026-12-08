@@ -630,7 +630,7 @@
                 </div>
             </div>
 
-            <p class="text-center text-xs mt-2 mb-20" style="color:#8b6f47;">Versione 8 dic 2026 · 11:50</p>
+            <p class="text-center text-xs mt-2 mb-20" style="color:#8b6f47;">Versione 8 dic 2026 · 12:20</p>
 </div>
 
         <!-- Statistiche Tab -->
@@ -954,37 +954,39 @@
 
         <!-- Preparation Tab -->
         <div id="preparation-content" class="tab-content hidden">
-            <div class="bg-gradient-to-r from-orange-500 to-red-500 text-white p-6 rounded-lg shadow-lg mb-6">
-                <h2 class="text-2xl font-bold">🔥 Preparazione in Serie</h2>
-                <p class="text-sm mt-1">Raggruppa prodotti per preparare tutti gli ordini contemporaneamente</p>
+            <div class="rounded-xl py-2 px-4 mb-3 text-center" style="background:#fdf1de; color:#563522;">
+                <h2 class="text-lg font-bold">🔥 Preparazione in serie</h2>
             </div>
 
             <!-- FILTRI -->
-            <div class="bg-white rounded-lg shadow p-4 mb-4">
-                <h3 class="font-bold mb-3">🔍 Filtri</h3>
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
-                    <div>
-                        <label class="block text-sm mb-1">Data consegna</label>
-                        <input type="date" id="prep-date" class="w-full px-3 py-2 border rounded"
-                            onchange="app.loadPreparation()">
-                    </div>
-                    <div>
-                        <label class="block text-sm mb-1">Mese</label>
-                        <input type="month" id="prep-month-filter" class="w-full px-3 py-2 border rounded"
-                            onchange="app.applyPrepFilters()">
-                    </div>
-                    <div>
-                        <label class="block text-sm mb-1">Anno</label>
-                        <select id="prep-year-filter" class="w-full px-3 py-2 border rounded"
-                            onchange="app.applyPrepFilters()">
-                            <option value="">Tutti gli anni</option>
-                        </select>
-                    </div>
-                    <div class="flex items-end">
-                        <button onclick="app.clearPrepFilters()"
-                            class="w-full bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">🔄 Reset</button>
-                    </div>
+            <div class="bg-white rounded-xl shadow p-3 mb-4">
+                <div class="flex flex-wrap items-center gap-2">
+                    <input type="date" id="prep-date" class="flex-1 min-w-[9rem] px-3 py-2 border rounded"
+                        onchange="app.loadPreparation()" aria-label="Data consegna">
+                    <button type="button" onclick="app.preparaGiorno(0)" class="px-4 py-2 rounded-full text-sm font-bold text-white" style="background:#563522;">Oggi</button>
+                    <button type="button" onclick="app.preparaGiorno(1)" class="px-4 py-2 rounded-full text-sm font-bold" style="background:#fdf1de; color:#563522;">Domani</button>
                 </div>
+                <details id="prep-altri-filtri" class="mt-2">
+                    <summary class="text-sm font-bold cursor-pointer" style="color:#563522;">Altri filtri (mese, anno)</summary>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-2">
+                        <div>
+                            <label class="block text-sm mb-1">Mese</label>
+                            <input type="month" id="prep-month-filter" class="w-full px-3 py-2 border rounded"
+                                onchange="app.applyPrepFilters()">
+                        </div>
+                        <div>
+                            <label class="block text-sm mb-1">Anno</label>
+                            <select id="prep-year-filter" class="w-full px-3 py-2 border rounded"
+                                onchange="app.applyPrepFilters()">
+                                <option value="">Tutti gli anni</option>
+                            </select>
+                        </div>
+                        <div class="flex items-end">
+                            <button onclick="app.clearPrepFilters()"
+                                class="w-full bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">🔄 Reset</button>
+                        </div>
+                    </div>
+                </details>
             </div>
 
             <div id="preparation-list" class="space-y-4"></div>
@@ -1985,29 +1987,29 @@
     <!-- ========================================== -->
 
     <!-- 1. Configurazioni -->
-    <script src="js/config.js?v=1009"></script>
+    <script src="js/config.js?v=1010"></script>
 
     <!-- 2. Utility -->
-    <script src="js/utils.js?v=1009"></script>
+    <script src="js/utils.js?v=1010"></script>
 
     <!-- 3. Storage -->
-    <script src="js/storage.js?v=1009"></script>
+    <script src="js/storage.js?v=1010"></script>
 
     <!-- 4. Moduli -->
-    <script src="js/modules/customers.js?v=1009"></script>
-    <script src="js/modules/products.js?v=1009"></script>
-    <script src="js/modules/orders.js?v=1009"></script>
+    <script src="js/modules/customers.js?v=1010"></script>
+    <script src="js/modules/products.js?v=1010"></script>
+    <script src="js/modules/orders.js?v=1010"></script>
     <script src="js/modules/fidelity.js"></script>
     <script src="js/modules/coupons.js"></script>
     <script src="js/modules/settings.js"></script>
     <script src="js/modules/stats.js"></script>
     <script src="js/modules/qr.js"></script>
-    <script src="js/modules/whatsapp.js?v=1009"></script>
+    <script src="js/modules/whatsapp.js?v=1010"></script>
     <script src="js/test-data.js"></script>
 
     <!-- 5. App Principale (deve essere l'ultimo!) -->
     <script src="js/modules/auth.js"></script>
-    <script src="js/app.js?v=1009"></script>
+    <script src="js/app.js?v=1010"></script>
 </body>
 
 </html>
