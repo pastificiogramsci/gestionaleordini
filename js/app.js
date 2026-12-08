@@ -5144,165 +5144,133 @@ const App = {
         this.updateElement('products-stat-avg-price', Utils.formatPrice(avgPrice));
     },
 
+    // Elenco prodotti: tiene conto insieme di ricerca e categoria scelta
     searchProducts() {
-        const query = document.getElementById('product-search').value.toLowerCase();
+        this.displayProductsByCategory();
+    },
 
-        if (!query) {
-            this.displayProductsByCategory();
-            return;
-        }
-
-        const products = ProductsModule.getAllProducts().filter(p =>
-            p.name.toLowerCase().includes(query) ||
-            p.category.toLowerCase().includes(query) ||
-            (p.description && p.description.toLowerCase().includes(query))
-        );
-
-        const container = document.getElementById('products-by-category');
-        if (products.length === 0) {
-            container.innerHTML = '<p class="text-gray-500 text-center py-8">Nessun prodotto trovato</p>';
-            return;
-        }
-
-        container.innerHTML = `
-        <div class="mb-6">
-            <h3 class="text-xl font-bold mb-4">🔍 Risultati ricerca (${products.length})</h3>
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                ${products.map(p => this.renderProductCard(p)).join('')}
-            </div>
-        </div>
-    `;
+    _escProd(testo) {
+        return String(testo == null ? '' : testo)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     },
 
     populateCategoryFilters() {
         const products = ProductsModule.getAllProducts();
         const categories = [...new Set(products.map(p => p.category))].sort();
+        if (this.prodFiltroCategoria && this.prodFiltroCategoria !== 'all' && !categories.includes(this.prodFiltroCategoria)) {
+            this.prodFiltroCategoria = 'all';
+        }
+        const attiva = this.prodFiltroCategoria || 'all';
 
         const container = document.getElementById('category-filters');
         if (!container) return;
 
-        container.innerHTML = `
-        <button onclick="app.filterProductsByCategory('all')" 
-                class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium text-sm category-filter active"
-                data-category="all">
-            📋 Tutte (${products.length})
-        </button>
-        ${categories.map(cat => {
-            const count = products.filter(p => p.category === cat).length;
-            return `
-                <button onclick="app.filterProductsByCategory('${cat}')" 
-                        class="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 font-medium text-sm category-filter"
-                        data-category="${cat}">
-                    ${cat} (${count})
-                </button>
-            `;
-        }).join('')}
-    `;
+        const chip = (cat, testo) => {
+            const on = cat === attiva;
+            return `<button type="button" data-category="${this._escProd(cat)}"
+                onclick="app.filterProductsByCategory(this.dataset.category)"
+                class="category-filter px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap flex-shrink-0"
+                style="background:${on ? '#563522' : '#f6e0bb'}; color:${on ? '#fff' : '#563522'};">${testo}</button>`;
+        };
+
+        container.innerHTML = chip('all', `Tutte (${products.length})`) +
+            categories.map(cat => chip(cat, `${this._escProd(cat)} (${products.filter(p => p.category === cat).length})`)).join('');
+    },
+
+    ricordaCategoriaProdotti(el) {
+        if (!this.prodCategorieAperte) this.prodCategorieAperte = new Set();
+        const nome = el.dataset.cat;
+        if (el.open) this.prodCategorieAperte.add(nome); else this.prodCategorieAperte.delete(nome);
     },
 
     displayProductsByCategory() {
-        const products = ProductsModule.getAllProducts();
-        const categories = [...new Set(products.map(p => p.category))].sort();
-
         const container = document.getElementById('products-by-category');
         if (!container) return;
 
-        if (products.length === 0) {
+        const tutti = ProductsModule.getAllProducts();
+        if (tutti.length === 0) {
             container.innerHTML = '<p class="text-gray-500 text-center py-8">Nessun prodotto</p>';
             return;
         }
 
-        container.innerHTML = categories.map(category => {
-            const categoryProducts = products.filter(p => p.category === category);
+        const input = document.getElementById('product-search');
+        const query = input ? input.value.toLowerCase().trim() : '';
+        const filtro = this.prodFiltroCategoria || 'all';
+        // attivi per primi, quelli non attivi in fondo (l'ordine alfabetico resta)
+        const ordina = lista => [...lista.filter(p => p.active), ...lista.filter(p => !p.active)];
 
-            return `
-            <div class="mb-8">
-                <h3 class="text-2xl font-bold mb-4 text-blue-600">${category}</h3>
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    ${categoryProducts.map(p => this.renderProductCard(p)).join('')}
-                </div>
-            </div>
-        `;
-        }).join('');
-    },
-
-    renderProductCard(product) {
-        const categoryIcons = {
-            'Pasta': '🍝',
-            'Gastronomia': '🍲',
-            'Prodotti Forno': '🥖',
-            'Sughi': '🍅',
-            'Prodotti Rivendita': '📦'
-        };
-
-        const icon = categoryIcons[product.category] || '📁';
-        const weightText = product.averageWeight ? `${product.averageWeight} kg` : '';
-
-        return `
-                <div class="bg-white rounded-xl shadow-lg hover:shadow-xl transition border-2 ${product.active ? 'border-green-200' : 'border-gray-200'}">
-                    <div class="bg-gradient-to-br from-orange-50 to-red-50 p-6 rounded-t-xl">
-                        <div class="flex justify-between items-start mb-2">
-                            <span class="text-5xl">${icon}</span>
-                            ${!product.active ? '<span class="bg-gray-500 text-white text-xs px-2 py-1 rounded-full">Non attivo</span>' : ''}
-                        </div>
-                        <h4 class="font-bold text-xl mt-2">${product.name}</h4>
-                    </div>
-                    
-                    <div class="p-5">
-                        <div class="mb-4">
-                            <p class="text-3xl font-bold text-blue-600">${Utils.formatPrice(product.price)}/${product.unit}</p>
-                            ${weightText ? `<p class="text-sm text-gray-600">Peso medio: ${weightText}</p>` : ''}
-                        </div>
-                        
-                        ${product.description ? `<p class="text-sm text-gray-600 mb-4">${product.description}</p>` : ''}
-                        
-                        <div class="flex gap-2">
-                            <button onclick="app.toggleProductActive('${product.id}')" 
-                                    class="flex-1 ${product.active ? 'bg-yellow-500 hover:bg-yellow-600' : 'bg-green-500 hover:bg-green-600'} text-white px-3 py-2 rounded-lg text-sm font-bold">
-                                ${product.active ? '❌ Disattiva' : '✅ Attiva'}
-                            </button>
-                            <button onclick="app.editProduct('${product.id}')" 
-                                    class="bg-blue-500 text-white px-3 py-2 rounded-lg hover:bg-blue-600 text-sm font-bold">
-                                ✏️
-                            </button>
-                            <button onclick="app.deleteProduct('${product.id}')" 
-                                    class="bg-red-500 text-white px-3 py-2 rounded-lg hover:bg-red-600 text-sm font-bold">
-                                🗑️
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            `;
-    },
-
-    filterProductsByCategory(category) {
-        document.querySelectorAll('.category-filter').forEach(btn => {
-            btn.classList.remove('bg-blue-600', 'text-white');
-            btn.classList.add('bg-gray-200');
-        });
-
-        const activeBtn = document.querySelector(`[data-category="${category}"]`);
-        if (activeBtn) {
-            activeBtn.classList.add('bg-blue-600', 'text-white');
-            activeBtn.classList.remove('bg-gray-200');
+        let lista = tutti;
+        if (filtro !== 'all') lista = lista.filter(p => p.category === filtro);
+        if (query) {
+            lista = lista.filter(p =>
+                p.name.toLowerCase().includes(query) ||
+                p.category.toLowerCase().includes(query) ||
+                (p.description && p.description.toLowerCase().includes(query))
+            );
         }
 
-        if (category === 'all') {
-            this.displayProductsByCategory();
+        if (query || filtro !== 'all') {
+            if (lista.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-center py-8">Nessun prodotto trovato</p>';
+                return;
+            }
+            const titolo = query ? `🔍 Risultati (${lista.length})` : `${this._escProd(filtro)} (${lista.length})`;
+            container.innerHTML = `
+                <h3 class="text-lg font-bold mt-3" style="color:#563522;">${titolo}</h3>
+                ${ordina(lista).map(p => this.renderProductCard(p)).join('')}`;
             return;
         }
 
-        const products = ProductsModule.getAllProducts().filter(p => p.category === category);
+        if (!this.prodCategorieAperte) this.prodCategorieAperte = new Set();
+        const categorie = [...new Set(tutti.map(p => p.category))].sort();
+        container.innerHTML = categorie.map(cat => {
+            const dellaCat = ordina(tutti.filter(p => p.category === cat));
+            const aperta = this.prodCategorieAperte.has(cat) ? 'open' : '';
+            return `
+            <details ${aperta} data-cat="${this._escProd(cat)}" ontoggle="app.ricordaCategoriaProdotti(this)" class="mt-3">
+                <summary class="flex items-center justify-between rounded-xl px-4 py-3 font-bold cursor-pointer" style="background:#f6e0bb; color:#563522;">
+                    <span>${this._escProd(cat)} <span class="text-sm font-normal" style="color:#8b6f47;">(${dellaCat.length})</span></span>
+                    <span>▾</span>
+                </summary>
+                <div>${dellaCat.map(p => this.renderProductCard(p)).join('')}</div>
+            </details>`;
+        }).join('');
+    },
 
-        const container = document.getElementById('products-by-category');
-        container.innerHTML = `
-        <div class="mb-6">
-            <h3 class="text-2xl font-bold mb-4 text-blue-600">${category}</h3>
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                ${products.map(p => this.renderProductCard(p)).join('')}
-            </div>
-        </div>
-    `;
+    // Una riga dell'elenco: tocchi il prodotto per modificarlo, l'interruttore lo attiva/disattiva
+    renderProductCard(product) {
+        const attivo = !!product.active;
+        let modo = '';
+        if (product.mode === 'weight') modo = 'Peso medio' + (product.averageWeight ? ` · ${product.averageWeight} kg` : '');
+        else if (product.mode === 'kg') modo = 'Kg diretti';
+        else if (product.mode === 'pieces') modo = 'Pezzi';
+        if (!attivo) modo = (modo ? modo + ' · ' : '') + 'Non attivo';
+
+        return `
+        <div class="flex items-center gap-3 rounded-xl px-3 py-3 mt-2"
+             style="background:#fff; border:1px solid #f0dcc0; ${attivo ? '' : 'opacity:.55;'}">
+            <button type="button" onclick="app.editProduct('${product.id}')" class="flex-1 min-w-0 flex items-center justify-between gap-3 text-left">
+                <span class="min-w-0">
+                    <span class="block font-bold truncate" style="color:#563522;">${this._escProd(product.name)}</span>
+                    <span class="block text-xs" style="color:#8b6f47;">${this._escProd(modo)}</span>
+                </span>
+                <span class="text-right whitespace-nowrap font-bold" style="color:#563522;">
+                    ${Utils.formatPrice(product.price)}<span class="block text-xs font-normal" style="color:#8b6f47;">/${this._escProd(product.unit)}</span>
+                </span>
+            </button>
+            <button type="button" role="switch" aria-checked="${attivo}" aria-label="${attivo ? 'Disattiva' : 'Attiva'} ${this._escProd(product.name)}"
+                    onclick="app.toggleProductActive('${product.id}')"
+                    class="relative flex-shrink-0" style="width:46px; height:26px; border-radius:13px; background:${attivo ? '#5aa469' : '#c9c0b3'};">
+                <span style="position:absolute; top:3px; ${attivo ? 'right:3px;' : 'left:3px;'} width:20px; height:20px; border-radius:50%; background:#fff;"></span>
+            </button>
+        </div>`;
+    },
+
+    filterProductsByCategory(category) {
+        this.prodFiltroCategoria = category || 'all';
+        this.populateCategoryFilters();
+        this.displayProductsByCategory();
     },
 
     toggleProductActive(productId) {
@@ -5335,6 +5303,39 @@ const App = {
         const modalTitle = document.querySelector('#new-product-modal h3');
         if (modalTitle) {
             modalTitle.textContent = '🍝 Nuovo Prodotto';
+        }
+
+        const piu = document.getElementById('product-more');
+        if (piu) piu.open = false;
+        const boxElimina = document.getElementById('product-delete-box');
+        if (boxElimina) boxElimina.classList.add('hidden');
+        this.aggiornaCampiProdotto();
+    },
+
+    // Mostra il peso medio solo se il prodotto è venduto "a peso medio" (il valore resta comunque salvato)
+    aggiornaCampiProdotto() {
+        const modo = document.getElementById('product-mode');
+        const box = document.getElementById('product-weight-box');
+        const hint = document.getElementById('product-mode-hint');
+        if (!modo) return;
+        if (box) box.classList.toggle('hidden', modo.value !== 'weight');
+        if (hint) {
+            const testi = {
+                weight: 'Peso medio: peso di un pezzo × pezzi × prezzo al kg (es. ravioli da 0,3 kg).',
+                pieces: 'Pezzi diretti: pezzi × prezzo (es. pasticciotto a 3,50 €).',
+                kg: 'Kg diretti: kg × prezzo al kg (es. pasta sfusa).'
+            };
+            hint.textContent = testi[modo.value] || "Scegli come si calcola il prezzo nell'ordine.";
+        }
+    },
+
+    eliminaProdottoDaModal() {
+        const id = this.editingProductId;
+        if (!id) return;
+        if (ProductsModule.deleteProduct(id)) {
+            this.editingProductId = null;
+            this.closeModal('new-product-modal');
+            this.loadProducts();
         }
     },
 
@@ -5429,12 +5430,21 @@ const App = {
             return;
         }
 
+        // Se il peso medio non è stato cambiato, resta esattamente com'era (numero o testo)
+        let pesoDaSalvare = weight || null;
+        if (this.editingProductId) {
+            const esistente = ProductsModule.getProductById(this.editingProductId);
+            if (esistente && weight && String(esistente.averageWeight) === weight) {
+                pesoDaSalvare = esistente.averageWeight;
+            }
+        }
+
         const data = {
             name,
             category,
             price,
             unit,
-            averageWeight: weight || null,
+            averageWeight: pesoDaSalvare,
             mode,
             description,
             ingredients,
@@ -5502,6 +5512,15 @@ const App = {
         if (modalTitle) {
             modalTitle.textContent = `Modifica: ${product.name}`;
         }
+
+        // "Più dettagli" si apre da solo se il prodotto ha già descrizione, ingredienti o allergeni
+        const piu = document.getElementById('product-more');
+        if (piu) {
+            piu.open = !!(product.description || product.ingredients || (product.allergens && product.allergens.length));
+        }
+        const boxElimina = document.getElementById('product-delete-box');
+        if (boxElimina) boxElimina.classList.remove('hidden');
+        this.aggiornaCampiProdotto();
 
         // ← IMPORTANTE: SETTA L'ID 👇
         this.editingProductId = productId;
