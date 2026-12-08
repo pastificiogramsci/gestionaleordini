@@ -2030,6 +2030,8 @@ const App = {
         );
 
         if (orders.length === 0) {
+            this.prepOrdiniCorrenti = [];
+            this.aggiornaToggleVista();
             document.getElementById('preparation-list').innerHTML =
                 '<p class="text-center text-gray-500 py-8">📦 Nessun ordine da preparare per questa data</p>';
             return;
@@ -2104,6 +2106,11 @@ const App = {
         const container = document.getElementById('preparation-list');
         const ordinati = [...orders].sort((a, b) => this.chiaveOrarioPrep(a).localeCompare(this.chiaveOrarioPrep(b)) || String(a.orderNumber).localeCompare(String(b.orderNumber), undefined, {numeric: true}));
         const scrollY = window.scrollY;
+
+        if (ordinati.length === 0) {
+            container.innerHTML = '<p class="text-center text-gray-500 py-8">📦 Nessun ordine da preparare per questa data</p>';
+            return;
+        }
 
         container.innerHTML = ordinati.map(order => {
             const fase = OrdersModule.fase(order);
