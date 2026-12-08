@@ -635,7 +635,7 @@
                 </div>
             </div>
 
-            <p class="text-center text-xs mt-2 mb-20" style="color:#8b6f47;">Versione 8 dic 2026 · 18:50</p>
+            <p class="text-center text-xs mt-2 mb-20" style="color:#8b6f47;">Versione 8 dic 2026 · 19:40</p>
 </div>
 
         <!-- Statistiche Tab -->
@@ -1128,18 +1128,18 @@
                 </div>
 
                 <!-- Barra fissa in basso: totale e salva -->
-                <div class="sticky bottom-0 z-20 flex items-center gap-3 px-3 py-3 rounded-b-xl"
+                <div class="sticky bottom-0 z-20 flex items-center gap-2 px-3 py-3 rounded-b-xl"
                     style="background:#fff; border-top:1px solid #ecd5b0;">
-                    <div class="flex-1">
+                    <div class="flex-1 min-w-0">
                         <div class="text-xs text-gray-500">Totale</div>
-                        <div class="text-2xl font-bold" style="color:#563522;" id="order-total">€0,00</div>
+                        <div class="text-xl font-bold whitespace-nowrap" style="color:#563522;" id="order-total">€0,00</div>
                     </div>
                     <button type="button" onclick="app.closeModal('new-order-modal')"
-                        class="px-4 py-3 rounded-xl font-bold text-sm" style="background:#fdf1de; color:#563522;">
+                        class="px-3 py-3 rounded-xl font-bold text-sm whitespace-nowrap flex-shrink-0" style="background:#fdf1de; color:#563522;">
                         Annulla
                     </button>
-                    <button type="button" onclick="app.saveOrder(this)"
-                        class="px-6 py-3 rounded-xl font-bold text-lg text-white" style="background:#563522;">
+                    <button type="button" onclick="app.saveOrder(this)" data-loading-text="⏳ Salvo..."
+                        class="px-4 py-3 rounded-xl font-bold text-base text-white whitespace-nowrap flex-shrink-0" style="background:#563522; min-width:8.5rem;">
                         ✓ Salva ordine
                     </button>
                 </div>
@@ -1964,29 +1964,29 @@
     <!-- ========================================== -->
 
     <!-- 1. Configurazioni -->
-    <script src="js/config.js?v=1019"></script>
+    <script src="js/config.js?v=1021"></script>
 
     <!-- 2. Utility -->
-    <script src="js/utils.js?v=1019"></script>
+    <script src="js/utils.js?v=1021"></script>
 
     <!-- 3. Storage -->
-    <script src="js/storage.js?v=1019"></script>
+    <script src="js/storage.js?v=1021"></script>
 
     <!-- 4. Moduli -->
-    <script src="js/modules/customers.js?v=1019"></script>
-    <script src="js/modules/products.js?v=1019"></script>
-    <script src="js/modules/orders.js?v=1019"></script>
+    <script src="js/modules/customers.js?v=1021"></script>
+    <script src="js/modules/products.js?v=1021"></script>
+    <script src="js/modules/orders.js?v=1021"></script>
     <script src="js/modules/fidelity.js"></script>
     <script src="js/modules/coupons.js"></script>
     <script src="js/modules/settings.js"></script>
     <script src="js/modules/stats.js"></script>
     <script src="js/modules/qr.js"></script>
-    <script src="js/modules/whatsapp.js?v=1019"></script>
+    <script src="js/modules/whatsapp.js?v=1021"></script>
     <script src="js/test-data.js"></script>
 
     <!-- 5. App Principale (deve essere l'ultimo!) -->
     <script src="js/modules/auth.js"></script>
-    <script src="js/app.js?v=1019"></script>
+    <script src="js/app.js?v=1021"></script>
 </body>
 
 </html>
