@@ -241,13 +241,15 @@ const OrdersModule = {
                 const stampsToAdd = Math.floor(order.totalAmount / 20);
                 if (stampsToAdd > 0) {
                     // I bollini finiscono dentro al messaggio di consegna (un solo messaggio al cliente)
+                    const premiPrima = FidelityModule.getAvailableRewards(order.customerId).length;
                     const fidelityCliente = FidelityModule.addStamps(order.customerId, stampsToAdd, order.id, false);
                     if (fidelityCliente) {
                         bolliniConsegna = {
                             aggiunti: stampsToAdd,
                             attuali: fidelityCliente.stamps,
                             mancano: CONFIG.FIDELITY.STAMPS_FOR_REWARD - fidelityCliente.stamps,
-                            premiDisponibili: FidelityModule.getAvailableRewards(order.customerId).length
+                            premiDisponibili: FidelityModule.getAvailableRewards(order.customerId).length,
+                            appenaSbloccati: Math.max(0, FidelityModule.getAvailableRewards(order.customerId).length - premiPrima)
                         };
                     }
                 }
