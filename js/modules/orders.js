@@ -510,6 +510,11 @@ const OrdersModule = {
         if (!order || !order.items[itemIndex]) return false;
 
         this.impostaPreparato(order, order.items[itemIndex], false);
+        // Se l'ordine era "pronto", ora non lo è più: torna in preparazione
+        if (order.status === this.ORDER_STATUS.READY) {
+            order.status = this.ORDER_STATUS.IN_PREPARATION;
+            order.updatedAt = new Date().toISOString();
+        }
         this.saveOrders();
         console.log(`🔄 Item ${itemIndex} dell'ordine ${orderId} - preparazione annullata`);
         return true;
