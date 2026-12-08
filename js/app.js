@@ -2018,8 +2018,13 @@ const App = {
 
     loadPreparation() {
         this.popolaAnni('prep-year-filter');
-        this.openPreparationItems.clear();
         const date = document.getElementById('prep-date').value;
+        // Le tendine aperte si dimenticano solo cambiando giorno (non a ogni spunta)
+        if (this.prepDataCorrente !== date) {
+            this.openPreparationItems.clear();
+            this.prepCompletati = new Set();
+            this.prepDataCorrente = date;
+        }
         if (!date) {
             Utils.showToast("Seleziona una data", "warning");
             return;
@@ -2104,7 +2109,12 @@ const App = {
     // Vista "Per ordine": ogni ordine con i suoi prodotti da spuntare (controllo incrociato della sera)
     displayPreparationPerOrdine(orders) {
         const container = document.getElementById('preparation-list');
-        const ordinati = [...orders].sort((a, b) => this.chiaveOrarioPrep(a).localeCompare(this.chiaveOrarioPrep(b)) || String(a.orderNumber).localeCompare(String(b.orderNumber), undefined, {numeric: true}));
+        // Prima quelli ancora da fare, in fondo i pronti
+        const ordinati = [...orders].sort((a, b) =>
+            ((a.status === 'ready') - (b.status === 'ready')) ||
+            this.chiaveOrarioPrep(a).localeCompare(this.chiaveOrarioPrep(b)) ||
+            String(a.orderNumber).localeCompare(String(b.orderNumber), undefined, {numeric: true}));
+        this.prontiAperti = this.prontiAperti || new Set();
         const scrollY = window.scrollY;
 
         if (ordinati.length === 0) {
@@ -2148,6 +2158,17 @@ const App = {
             } else {
                 azione = `<button type="button" onclick="app.assemblaOrdine('${order.id}')" ${mancanti > 0 ? 'disabled' : ''} class="w-full px-4 py-3 rounded-lg font-bold text-lg text-white ${mancanti > 0 ? 'bg-gray-400 cursor-not-allowed' : 'bg-green-600 hover:bg-green-700'}">✓ Ordine assemblato${mancanti > 0 ? ` (manca ${mancanti})` : ''}</button>`;
             }
+            if (pronto) {
+                const nome = CustomersModule.getFullName(order.customerId);
+                return `<details id="prep-ord-${order.id}" ${this.prontiAperti.has(order.id) ? 'open' : ''} ontoggle="app.ricordaPronto('${order.id}', this.open)" class="bg-white rounded-xl shadow p-4" style="border-left:8px solid #16a34a; opacity:.6;">
+                    <summary class="cursor-pointer flex items-center justify-between gap-2">
+                        <span><span class="text-2xl font-extrabold" style="color:#563522;">#${order.orderNumber || 'N/A'}</span> <span class="font-bold">${nome}</span></span>
+                        <span class="text-xs font-bold px-2 py-1 rounded bg-green-100 text-green-800 whitespace-nowrap">✅ Pronto</span>
+                    </summary>
+                    <div class="mt-3">${righe}</div>
+                    <div class="mt-3">${azione}</div>
+                </details>`;
+            }
             return `<div id="prep-ord-${order.id}" class="bg-white rounded-xl shadow p-4" style="border-left:8px solid ${bordo};">
                 <div class="flex items-start justify-between gap-2 mb-3">
                     <div><p class="text-3xl font-extrabold" style="color:#563522;">#${order.orderNumber || 'N/A'}</p>
@@ -2160,6 +2181,11 @@ const App = {
             </div>`;
         }).join('');
         window.scrollTo(0, scrollY);
+    },
+
+    ricordaPronto(orderId, aperto) {
+        this.prontiAperti = this.prontiAperti || new Set();
+        if (aperto) this.prontiAperti.add(orderId); else this.prontiAperti.delete(orderId);
     },
 
     toggleAssemblato(orderId, itemIndex) {
@@ -2179,6 +2205,7 @@ const App = {
             this.ricaricaPreparazione();
             return;
         }
+        if (this.prontiAperti) this.prontiAperti.delete(orderId);
         this.ricaricaPreparazione();
         this.loadOrders();
         this.loadDashboard();
@@ -2250,6 +2277,14 @@ const App = {
         return giorno + '|3|';
     },
 
+    toggleTendina(productId, idx) {
+        const el = document.getElementById(`prep-${idx}`);
+        if (!el) return;
+        el.classList.toggle('hidden');
+        if (el.classList.contains('hidden')) this.openPreparationItems.delete(productId);
+        else this.openPreparationItems.add(productId);
+    },
+
     displayPreparation(products) {
         const container = document.getElementById('preparation-list');
         const today = Utils.today();
@@ -2259,13 +2294,23 @@ const App = {
             p.orders.sort((a, b) => this.chiaveOrarioPrep(OrdersModule.getOrderById(a.orderId)).localeCompare(this.chiaveOrarioPrep(OrdersModule.getOrderById(b.orderId))));
         });
 
-        // Salva quali tendine sono attualmente aperte
-        products.forEach((p, idx) => {
-            const element = document.getElementById(`prep-${idx}`);
-            if (element && !element.classList.contains('hidden')) {
-                this.openPreparationItems.add(p.productId);
+        // Un prodotto è "completo" quando tutti i suoi ordini sono stati preparati
+        const completo = p => p.orders.length > 0 && p.orders.every(o => {
+            const order = OrdersModule.getOrderById(o.orderId);
+            const item = order && order.items.find(i => i.productId === p.productId);
+            return item && item.prepared;
+        });
+        // Appena un prodotto diventa completo la sua tendina si chiude; i completi vanno in fondo
+        const prima = this.prepCompletati || new Set();
+        const adesso = new Set();
+        products.forEach(p => {
+            if (completo(p)) {
+                adesso.add(p.productId);
+                if (!prima.has(p.productId)) this.openPreparationItems.delete(p.productId);
             }
         });
+        this.prepCompletati = adesso;
+        products = [...products].sort((a, b) => (completo(a) ? 1 : 0) - (completo(b) ? 1 : 0));
 
         // Filtra prodotti con ordini preparabili (data non passata)
         const preparableProducts = products.filter(p => {
@@ -2298,8 +2343,8 @@ const App = {
             });
 
             return `
-            <div class="bg-gradient-to-r from-orange-50 to-red-50 border-2 border-orange-300 rounded-lg overflow-hidden ${allPrepared ? 'opacity-50' : ''}">
-                <div class="bg-gradient-to-r from-orange-500 to-red-500 text-white px-4 py-3 flex justify-between items-center cursor-pointer" onclick="document.getElementById('prep-${idx}').classList.toggle('hidden')">
+            <div class="bg-gradient-to-r from-orange-50 to-red-50 border-2 border-orange-300 rounded-lg overflow-hidden" ${allPrepared ? 'style="opacity:.55; filter:saturate(.45);"' : ''}>
+                <div class="bg-gradient-to-r from-orange-500 to-red-500 text-white px-4 py-3 flex justify-between items-center cursor-pointer" onclick="app.toggleTendina('${p.productId}', ${idx})">
                     <div>
                         <h3 class="text-lg font-bold">🍝 ${p.productName}</h3>
                         <p class="text-sm">${p.orders.length} ${p.orders.length === 1 ? 'ordine' : 'ordini'} · Totale: ${(() => {
@@ -2908,13 +2953,15 @@ const App = {
                 return `
                             <div class="bg-white p-4 rounded-lg shadow cursor-pointer hover:shadow-lg transition" onclick="app.viewOrderDetails('${o.id}')">
                                 <div class="flex justify-between items-start mb-2">
-                                    <div class="flex-1 mr-4">
-                                        <h3 class="font-bold text-lg">
+                                    <div class="flex-1 min-w-0 mr-3">
+                                        <h3 class="font-bold text-lg break-words">
                                             <span class="text-2xl font-extrabold" style="color:#563522;">#${o.orderNumber || 'N/A'}</span> ${customerName}
-                                            ${o.modifications ? '<span class="ml-2 bg-orange-500 text-white px-2 py-1 rounded-full text-xs">⚠️ Da modificare</span>' : ''}
-                                            ${o.deliveryDate && o.deliveryDate < today && o.status !== 'delivered' ? '<span class="ml-2 bg-red-500 text-white px-2 py-1 rounded-full text-xs">📅 Data passata</span>' : ''}
-                                            ${o.deposit > 0 ? (o.depositPaid ? '<span class="ml-2 bg-green-500 text-white px-2 py-1 rounded-full text-xs">✓ Acconto</span>' : '<span class="ml-2 bg-yellow-500 text-white px-2 py-1 rounded-full text-xs">⚠️ Acconto richiesto</span>') : ''}
                                         </h3>
+                                        <div class="flex flex-wrap gap-1 my-1">
+                                            ${o.modifications ? '<span class="bg-orange-500 text-white px-2 py-1 rounded-full text-xs">⚠️ Da modificare</span>' : ''}
+                                            ${o.deliveryDate && o.deliveryDate < today && o.status !== 'delivered' ? '<span class="bg-red-500 text-white px-2 py-1 rounded-full text-xs">📅 Data passata</span>' : ''}
+                                            ${o.deposit > 0 ? `<span class="${o.depositPaid ? 'bg-green-500' : 'bg-yellow-500'} text-white px-2 py-1 rounded-full text-xs whitespace-nowrap">💰 Acconto ${Utils.formatPrice(o.deposit)} ${o.depositPaid ? 'ricevuto' : 'da ricevere'}</span>` : ''}
+                                        </div>
                                         <p class="text-sm text-gray-600 mb-2">${o.items.length} prodotti ${o.deliveryTime ? '• Ore: ' + o.deliveryTime : (o.deliveryPeriod ? '• ' + (o.deliveryPeriod === 'mattina' ? '🌅 Mattina' : '🌇 Pomeriggio') : '')}</p>
                                         
                                         <!-- Lista Prodotti -->
@@ -2933,7 +2980,6 @@ const App = {
                                             </div>
                                         </div>
                                         
-                                        ${o.deposit > 0 ? `<p class="text-sm font-medium ${o.depositPaid ? 'text-green-600' : 'text-orange-600'}">💰 Acconto: ${Utils.formatPrice(o.deposit)} ${o.depositPaid ? '(Ricevuto)' : '(Da ricevere)'}</p>` : ''}
                                         
                                         ${o.notes && o.notes.trim() ? `
                                         <div class="mt-3 bg-yellow-50 border-l-4 border-yellow-400 p-3 rounded">
@@ -2952,6 +2998,7 @@ const App = {
                                 </div>
                             
                                 <div class="flex gap-2 mt-3">
+                                    ${OrdersModule.fase(o) === 'prepare' ? `<button onclick="event.stopPropagation(); app.vaiAssemblaggio('${o.id}')" class="text-sm px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 font-bold">🍝 Prepara</button>` : ''}
                                     ${OrdersModule.fase(o) === 'assemble' ? `<button onclick="event.stopPropagation(); app.vaiAssemblaggio('${o.id}')" class="text-sm px-4 py-2 bg-amber-500 text-white rounded hover:bg-amber-600 font-bold">📦 Assembla</button>` : ''}
 
                                     ${o.status === 'ready' ? `<button onclick="event.stopPropagation(); app.consegnaOrdine('${o.id}')" class="text-sm px-4 py-2 bg-gray-600 text-white rounded hover:bg-gray-700">✓ Consegnato</button>` : ''}
