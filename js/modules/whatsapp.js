@@ -1,6 +1,15 @@
 const WhatsAppModule = {
 
     // "ore 10:30" se c'è l'ora, altrimenti "mattina" / "pomeriggio" (con conPrefisso: "ore ..." oppure "in mattinata" ecc.)
+    // Link per lasciare una recensione su Google (finisce in fondo a ogni messaggio)
+    LINK_RECENSIONE: 'https://g.page/r/CUYacCbpX0mKEBM/review',
+
+    codaRecensione() {
+        return `⭐⭐⭐⭐⭐
+Ti è piaciuto? Lasciaci una recensione su Google!
+👉 ${this.LINK_RECENSIONE}`;
+    },
+
     oraTesto(o, conPrefisso = false) {
         if (!o) return '';
         if (o.deliveryTime) return conPrefisso ? `ore ${o.deliveryTime}` : o.deliveryTime;
@@ -47,6 +56,8 @@ Non devi portare nessuna tessera: quando passi da noi basta dirci il tuo nome e 
 
 Grazie per averci scelto! 😊
 
+${this.codaRecensione()}
+
 _Pastificio Gramsci_`;
 
         this.openWhatsApp(phone, message);
@@ -86,6 +97,8 @@ In tutto ora hai *${availableRewards} premi* da ritirare!`;
 
 📊 Prossimo premio: ${currentStamps}/${totaleBollini} bollini
 
+${this.codaRecensione()}
+
 _Pastificio Gramsci_`;
         } else if (availableRewards > 0) {
             // Aveva già un premio non ritirato
@@ -101,6 +114,8 @@ ${availableRewards === 1 ? 'Ti sta aspettando' : 'Ti stanno aspettando'}: passa 
 
 📊 Prossimo premio: ${currentStamps}/${totaleBollini} bollini
 
+${this.codaRecensione()}
+
 _Pastificio Gramsci_`;
         } else {
             message = `🎉 Ciao ${displayName}!
@@ -112,6 +127,8 @@ Ti abbiamo appena aggiunto ${stampsAdded} ${stampsAdded === 1 ? 'bollino' : 'bol
 - Mancano ${stampsNeeded} bollini al prossimo premio
 
 Continua così! 🎁
+
+${this.codaRecensione()}
 
 _Pastificio Gramsci_`;
         }
@@ -146,6 +163,8 @@ ${itemsList}
 📅 *Ritiro:* ${Utils.formatDate(order.deliveryDate)} ${this.oraTesto(order)}
 
 Grazie per averci scelto! 😊
+
+${this.codaRecensione()}
 
 _Pastificio Gramsci_`;
 
@@ -216,6 +235,8 @@ Continua a raccogliere bollini per il prossimo! ⭐`;
 
 Grazie per essere un nostro cliente! 😊
 
+${this.codaRecensione()}
+
 _Pastificio Gramsci_`;
 
         this.openWhatsApp(phone, message);
@@ -265,6 +286,7 @@ _Pastificio Gramsci_`;
         }
 
         message += `\n\n✅ Ti confermiamo la modifica!`;
+        message += `\n\n${this.codaRecensione()}\n\n_Pastificio Gramsci_`;
 
         this.openWhatsApp(customer.phone, message);
     },
@@ -303,6 +325,8 @@ Non perderlo! ⏰
 
 Grazie di cuore! ❤️
 
+${this.codaRecensione()}
+
 _Pastificio Gramsci_`;
 
         QRModule.generateCouponQR(customer.id, coupon.id, (blob) => {
@@ -335,19 +359,45 @@ _Pastificio Gramsci_`;
 
         const displayName = this.getDisplayName(customer);
 
+        let blocco = '';
+        if (bollini) {
+            const premi = bollini.premiDisponibili || 0;
+            const nuovi = bollini.appenaSbloccati || 0;
+            const totale = bollini.attuali + bollini.mancano;
+            const fila = '🎁🎁🎁🎁🎁🎁🎁';
+            blocco = `
+⭐ Con questo ordine hai guadagnato ${bollini.aggiunti} ${bollini.aggiunti === 1 ? 'bollino' : 'bollini'}!
+`;
+            if (premi > 0) {
+                const titolo = nuovi > 0
+                    ? (nuovi === 1 ? 'HAI GUADAGNATO UN PREMIO!' : `HAI GUADAGNATO ${nuovi} PREMI!`)
+                    : (premi === 1 ? 'HAI ANCORA UN PREMIO DA RITIRARE!' : `HAI ANCORA ${premi} PREMI DA RITIRARE!`);
+                blocco += `
+${fila}
+*${titolo}*
+${fila}
+`;
+                if (premi > nuovi && nuovi > 0) blocco += `
+In tutto ora hai *${premi} premi* da ritirare!
+`;
+                blocco += `
+👉 ${premi === 1 ? 'È tuo' : 'Sono tuoi'}: passa a ritirar${premi === 1 ? 'lo' : 'li'} quando vuoi e dì il tuo nome al banco. 😊
+
+📊 Prossimo premio: ${bollini.attuali}/${totale} bollini
+`;
+            } else {
+                blocco += `📊 Bollini attuali: ${bollini.attuali} su ${totale} (ne mancano ${bollini.mancano} al prossimo premio)
+`;
+            }
+        }
+
         const message = `📦 Ciao ${displayName}!
 
 Il tuo ordine *#${order.orderNumber}* è stato consegnato! 🎉
-${bollini ? `
-⭐ Con questo ordine hai guadagnato ${bollini.aggiunti} ${bollini.aggiunti === 1 ? 'bollino' : 'bollini'}!
-📊 Bollini attuali: ${bollini.attuali} su ${bollini.attuali + bollini.mancano} (ne mancano ${bollini.mancano} al prossimo premio)${bollini.premiDisponibili > 0 ? `
-🎁 Hai ${bollini.premiDisponibili} ${bollini.premiDisponibili === 1 ? 'premio' : 'premi'} da ritirare!` : ''}
-` : ''}
+${blocco}
 Grazie per averci scelto! 😊
 
-⭐⭐⭐⭐⭐
-Ti è piaciuto? Lasciaci una recensione su Google!
-👉 https://g.page/r/CUYacCbpX0mKEBM/review
+${this.codaRecensione()}
 
 Ci aiuti tantissimo! 🙏
 
