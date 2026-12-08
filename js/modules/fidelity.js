@@ -25,6 +25,7 @@ const FidelityModule = {
     },
 
     async saveFidelity() {
+        try { if (window.app && window.app.aggiornaPremiHome) window.app.aggiornaPremiHome(); } catch (e) { /* la Home si aggiorna alla prossima apertura */ }
         await Storage.saveFidelity(this.fidelityCustomers);
         console.log("💾 Fidelity salvato");
     },
@@ -166,7 +167,8 @@ const FidelityModule = {
                         stampsToAdd,
                         bolliniOra,
                         stampsNeeded,
-                        availableRewards
+                        availableRewards,
+                        rewardsEarned
                     )
                 );
             }
@@ -241,7 +243,7 @@ const FidelityModule = {
     },
 
     // Riscatta premio
-    redeemReward(customerId, rewardId) {
+    redeemReward(customerId, rewardId, articolo = '') {
         const fidelity = this.getFidelityCustomer(customerId);
 
         if (!fidelity) {
@@ -263,13 +265,14 @@ const FidelityModule = {
 
         reward.redeemed = true;
         reward.redeemedAt = new Date().toISOString();
+        if (articolo) reward.redeemedItem = String(articolo).trim().slice(0, 80);
         fidelity.updatedAt = reward.redeemedAt;
 
         fidelity.history.push({
             id: Utils.generateId(),
             type: 'reward_redeemed',
             rewardId: rewardId,
-            description: reward.description,
+            description: reward.redeemedItem || reward.description,
             date: new Date().toISOString()
         });
 
