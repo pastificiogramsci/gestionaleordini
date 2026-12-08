@@ -635,7 +635,7 @@
                 </div>
             </div>
 
-            <p class="text-center text-xs mt-2 mb-20" style="color:#8b6f47;">Versione 8 dic 2026 · 13:05</p>
+            <p class="text-center text-xs mt-2 mb-20" style="color:#8b6f47;">Versione 8 dic 2026 · 16:00</p>
 </div>
 
         <!-- Statistiche Tab -->
@@ -864,8 +864,8 @@
             <!-- Riepilogo numeri (riga bassa) -->
             <div class="grid grid-cols-4 text-center rounded-xl py-2 mb-4" style="background:#fdf1de; color:#563522;">
                 <div><p class="text-xs">Oggi</p><p class="text-xl font-bold" id="orders-stat-today">0</p></div>
-                <div><p class="text-xs">In attesa</p><p class="text-xl font-bold" id="orders-stat-pending">0</p></div>
-                <div><p class="text-xs">In prep.</p><p class="text-xl font-bold" id="orders-stat-preparation">0</p></div>
+                <div><p class="text-xs">Da preparare</p><p class="text-xl font-bold" id="orders-stat-pending">0</p></div>
+                <div><p class="text-xs">Da assemblare</p><p class="text-xl font-bold" id="orders-stat-preparation">0</p></div>
                 <div><p class="text-xs">Pronti</p><p class="text-xl font-bold" id="orders-stat-ready">0</p></div>
             </div>
 
@@ -900,11 +900,11 @@
                 <span class="text-sm text-gray-500">Tra quelli da fare, solo:</span>
                 <button onclick="app.filterOrders('pending')" id="filter-pending"
                     class="bg-yellow-50 border-2 border-yellow-300 px-3 py-2 rounded-full text-sm font-bold">
-                    ⏳ In attesa <span class="text-yellow-700" id="count-pending">0</span>
+                    🔵 Da preparare <span class="text-yellow-700" id="count-pending">0</span>
                 </button>
                 <button onclick="app.filterOrders('in_preparation')" id="filter-in_preparation"
                     class="bg-purple-50 border-2 border-purple-300 px-3 py-2 rounded-full text-sm font-bold">
-                    🍝 In preparazione <span class="text-purple-700" id="count-in_preparation">0</span>
+                    📦 Da assemblare <span class="text-purple-700" id="count-in_preparation">0</span>
                 </button>
                 <button onclick="app.filterOrders('ready')" id="filter-ready"
                     class="bg-green-50 border-2 border-green-300 px-3 py-2 rounded-full text-sm font-bold">
@@ -992,6 +992,11 @@
                         </div>
                     </div>
                 </details>
+            </div>
+
+            <div class="flex gap-2 mb-4" role="group" aria-label="Vista">
+                <button type="button" id="prep-vista-prodotto" onclick="app.impostaPrepVista('prodotto')" class="flex-1 px-4 py-3 rounded-full font-bold" style="background:#563522; color:#fff;">🍝 Per prodotto</button>
+                <button type="button" id="prep-vista-ordine" onclick="app.impostaPrepVista('ordine')" class="flex-1 px-4 py-3 rounded-full font-bold" style="background:#fdf1de; color:#563522;">📦 Per ordine</button>
             </div>
 
             <div id="preparation-list" class="space-y-4"></div>
@@ -1992,29 +1997,29 @@
     <!-- ========================================== -->
 
     <!-- 1. Configurazioni -->
-    <script src="js/config.js?v=1012"></script>
+    <script src="js/config.js?v=1013"></script>
 
     <!-- 2. Utility -->
-    <script src="js/utils.js?v=1012"></script>
+    <script src="js/utils.js?v=1013"></script>
 
     <!-- 3. Storage -->
-    <script src="js/storage.js?v=1012"></script>
+    <script src="js/storage.js?v=1013"></script>
 
     <!-- 4. Moduli -->
-    <script src="js/modules/customers.js?v=1012"></script>
-    <script src="js/modules/products.js?v=1012"></script>
-    <script src="js/modules/orders.js?v=1012"></script>
+    <script src="js/modules/customers.js?v=1013"></script>
+    <script src="js/modules/products.js?v=1013"></script>
+    <script src="js/modules/orders.js?v=1013"></script>
     <script src="js/modules/fidelity.js"></script>
     <script src="js/modules/coupons.js"></script>
     <script src="js/modules/settings.js"></script>
     <script src="js/modules/stats.js"></script>
     <script src="js/modules/qr.js"></script>
-    <script src="js/modules/whatsapp.js?v=1012"></script>
+    <script src="js/modules/whatsapp.js?v=1013"></script>
     <script src="js/test-data.js"></script>
 
     <!-- 5. App Principale (deve essere l'ultimo!) -->
     <script src="js/modules/auth.js"></script>
-    <script src="js/app.js?v=1012"></script>
+    <script src="js/app.js?v=1013"></script>
 </body>
 
 </html>
