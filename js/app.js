@@ -277,7 +277,7 @@ const App = {
         if (buttonElement) {
             buttonElement.disabled = true;
             buttonElement.classList.add('opacity-50', 'cursor-not-allowed');
-            buttonElement.textContent = '⏳ Elaborazione...';
+            buttonElement.textContent = buttonElement.dataset.loadingText || '⏳ Elaborazione...';
         }
 
         try {
