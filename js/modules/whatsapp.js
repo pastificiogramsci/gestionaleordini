@@ -52,7 +52,7 @@ _Pastificio Gramsci_`;
         this.openWhatsApp(phone, message);
     },
 
-    sendStampsNotification(customer, stampsAdded, currentStamps, stampsNeeded, availableRewards = 0) {
+    sendStampsNotification(customer, stampsAdded, currentStamps, stampsNeeded, availableRewards = 0, appenaSbloccati = 0) {
         const phone = this.formatPhone(customer.phone);
         if (!phone) {
             console.warn("⚠️ Numero telefono non valido per notifica bollini");
@@ -60,49 +60,58 @@ _Pastificio Gramsci_`;
         }
 
         const displayName = this.getDisplayName(customer);
-
-        // Genera stelline visuali
-        const stars = '⭐'.repeat(Math.min(stampsAdded, 10));
-
+        const stars = '⭐'.repeat(Math.max(0, Math.min(stampsAdded, 10)));
+        const totaleBollini = currentStamps + stampsNeeded;
+        const fila = '🎁🎁🎁🎁🎁🎁🎁';
         let message = '';
 
-        // Se ha appena sbloccato premi
-        if (availableRewards > 0 && stampsAdded >= 10) {
-            message = `🎉 PREMIO SBLOCCATO! 🎉
+        if (appenaSbloccati > 0) {
+            // Il premio si è appena sbloccato
+            const titolo = appenaSbloccati === 1 ? 'HAI GUADAGNATO UN PREMIO!' : `HAI GUADAGNATO ${appenaSbloccati} PREMI!`;
+            message = `🎉🎉🎉 *COMPLIMENTI ${displayName}!* 🎉🎉🎉
 
-Ciao ${displayName}!
+Ti abbiamo aggiunto ${stampsAdded} ${stampsAdded === 1 ? 'bollino' : 'bollini'} ${stars}
 
-Hai appena guadagnato ${availableRewards} premio/i! 🎁
+${fila}
+*${titolo}*
+${fila}`;
+            if (availableRewards > appenaSbloccati) {
+                message += `
 
-📊 Stato bollini:
-- Bollini attuali: ${currentStamps}
-- Mancano ${stampsNeeded} bollini al prossimo premio
+In tutto ora hai *${availableRewards} premi* da ritirare!`;
+            }
+            message += `
 
-Vieni a ritirare il tuo premio! 😊
+👉 ${availableRewards === 1 ? 'È tuo' : 'Sono tuoi'}: passa a ritirar${availableRewards === 1 ? 'lo' : 'li'} quando vuoi e dì il tuo nome al banco. 😊
+
+📊 Prossimo premio: ${currentStamps}/${totaleBollini} bollini
+
+_Pastificio Gramsci_`;
+        } else if (availableRewards > 0) {
+            // Aveva già un premio non ritirato
+            const titolo = availableRewards === 1 ? 'HAI ANCORA UN PREMIO DA RITIRARE!' : `HAI ANCORA ${availableRewards} PREMI DA RITIRARE!`;
+            message = `Ciao ${displayName}! ${stars}
+Ti abbiamo aggiunto ${stampsAdded} ${stampsAdded === 1 ? 'bollino' : 'bollini'}.
+
+${fila}
+*${titolo}*
+${fila}
+
+${availableRewards === 1 ? 'Ti sta aspettando' : 'Ti stanno aspettando'}: passa in negozio quando vuoi e dì il tuo nome al banco. 😊
+
+📊 Prossimo premio: ${currentStamps}/${totaleBollini} bollini
 
 _Pastificio Gramsci_`;
         } else {
             message = `🎉 Ciao ${displayName}!
 
-Ti abbiamo appena aggiunto ${stampsAdded} bollini! ${stars}
+Ti abbiamo appena aggiunto ${stampsAdded} ${stampsAdded === 1 ? 'bollino' : 'bollini'}! ${stars}
 
 📊 Stato bollini:
 - Bollini attuali: ${currentStamps}
-- Mancano ${stampsNeeded} bollini al prossimo premio`;
+- Mancano ${stampsNeeded} bollini al prossimo premio
 
-            // Se ha premi disponibili non riscattati
-            if (availableRewards > 0) {
-                message += `
-- 🎁 Hai ${availableRewards} premio/i disponibile/i da riscattare!
-
-Non dimenticare di usare ${availableRewards === 1 ? 'il tuo premio' : 'i tuoi premi'}! 😊`;
-            } else {
-                message += `
-
-Continua così! 🎁`;
-            }
-
-            message += `
+Continua così! 🎁
 
 _Pastificio Gramsci_`;
         }
@@ -183,7 +192,8 @@ _Pastificio Gramsci_`;
         }
 
         const displayName = this.getDisplayName(customer);
-        const descrizione = (reward && reward.description) || 'Il tuo premio';
+        const vecchio = (reward && /pasta fresca omaggio/i.test(reward.description || ''));
+        const descrizione = (reward && (reward.redeemedItem || (!vecchio && reward.description))) || 'Premio fidelity';
 
         let message = `🎁 *PREMIO RISCOSSO* 🎁
 
