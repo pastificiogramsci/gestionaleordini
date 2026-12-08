@@ -2,7 +2,8 @@ const WhatsAppModule = {
 
     // "ore 10:30" se c'è l'ora, altrimenti "mattina" / "pomeriggio" (con conPrefisso: "ore ..." oppure "in mattinata" ecc.)
     // Link per lasciare una recensione su Google (finisce in fondo a ogni messaggio)
-    LINK_RECENSIONE: 'https://g.page/r/CUYacCbpX0mKEBM/review',
+    // Pagina nostra (recensione.html): mostra logo e titolo nell'anteprima di WhatsApp e poi apre la recensione su Google
+    LINK_RECENSIONE: 'https://pastificiogramsci.github.io/recensione',
 
     codaRecensione() {
         return `⭐⭐⭐⭐⭐
