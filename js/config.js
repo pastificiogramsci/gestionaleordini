@@ -51,7 +51,7 @@ const CONFIG = {
     // Impostazioni Fidelity
     FIDELITY: {
         STAMPS_FOR_REWARD: 10,
-        DEFAULT_REWARD: "Una pasta fresca omaggio"
+        DEFAULT_REWARD: "Premio fidelity"
     }
 };
 
