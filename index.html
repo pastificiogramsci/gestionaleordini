@@ -635,7 +635,7 @@
                 </div>
             </div>
 
-            <p class="text-center text-xs mt-2 mb-20" style="color:#8b6f47;">Versione 8 dic 2026 · 16:40</p>
+            <p class="text-center text-xs mt-2 mb-20" style="color:#8b6f47;">Versione 8 dic 2026 · 17:30</p>
 </div>
 
         <!-- Statistiche Tab -->
@@ -861,95 +861,64 @@
                 </button>
             </div>
 
-            <!-- Riepilogo numeri (riga bassa) -->
-            <div class="grid grid-cols-4 text-center rounded-xl py-2 mb-4" style="background:#fdf1de; color:#563522;">
-                <div><p class="text-xs">Oggi</p><p class="text-xl font-bold" id="orders-stat-today">0</p></div>
-                <div><p class="text-xs">Da preparare</p><p class="text-xl font-bold" id="orders-stat-pending">0</p></div>
-                <div><p class="text-xs">Da assemblare</p><p class="text-xl font-bold" id="orders-stat-preparation">0</p></div>
-                <div><p class="text-xs">Pronti</p><p class="text-xl font-bold" id="orders-stat-ready">0</p></div>
-            </div>
-
-            <!-- Filtri per Stato -->
-            <div class="grid grid-cols-3 gap-3 mb-3">
-                <button onclick="app.filterOrders('active')" id="filter-active"
-                    class="bg-blue-50 border-2 border-blue-400 px-2 sm:px-4 py-3 sm:py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
-                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center items-center text-center sm:text-left gap-1 text-sm sm:text-base">
-                        <span>📋 Da fare</span>
-                        <span class="text-2xl text-blue-600" id="count-active">0</span>
-                    </div>
+            <!-- Contatori: si toccano per vedere solo quegli ordini -->
+            <div class="grid grid-cols-2 gap-2 mb-2">
+                <button type="button" onclick="app.filterOrders('pending')" id="filter-pending"
+                    class="text-left rounded-xl px-3 py-2 border-2 font-bold" style="background:#dbeafe; border-color:#3b82f6; color:#1e3a8a;">
+                    <span class="block text-xs font-medium">🔵 Da preparare</span>
+                    <span class="block text-2xl" id="count-pending">0</span>
                 </button>
-
-                <button onclick="app.filterOrders('delivered')" id="filter-delivered"
-                    class="bg-gray-50 border-2 border-gray-300 px-2 sm:px-4 py-3 sm:py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
-                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center items-center text-center sm:text-left gap-1 text-sm sm:text-base">
-                        <span>🚚 Consegnati</span>
-                        <span class="text-2xl text-gray-600" id="count-delivered">0</span>
-                    </div>
+                <button type="button" onclick="app.filterOrders('in_preparation')" id="filter-in_preparation"
+                    class="text-left rounded-xl px-3 py-2 border-2 font-bold" style="background:#fef3c7; border-color:#f59e0b; color:#78350f;">
+                    <span class="block text-xs font-medium">📦 Da assemblare</span>
+                    <span class="block text-2xl" id="count-in_preparation">0</span>
                 </button>
-
-                <button onclick="app.filterOrders('all')" id="filter-all"
-                    class="bg-white border-2 border-gray-300 px-2 sm:px-4 py-3 sm:py-4 rounded-xl hover:shadow-lg transition font-bold text-left">
-                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center items-center text-center sm:text-left gap-1 text-sm sm:text-base">
-                        <span>📦 Tutti</span>
-                        <span class="text-2xl text-gray-600" id="count-all">0</span>
-                    </div>
+                <button type="button" onclick="app.filterOrders('ready')" id="filter-ready"
+                    class="text-left rounded-xl px-3 py-2 border-2 font-bold" style="background:#dcfce7; border-color:#16a34a; color:#14532d;">
+                    <span class="block text-xs font-medium">✅ Pronti</span>
+                    <span class="block text-2xl" id="count-ready">0</span>
+                </button>
+                <button type="button" onclick="app.filterOrders('delivered')" id="filter-delivered"
+                    class="text-left rounded-xl px-3 py-2 border-2 font-bold" style="background:#fdf1de; border-color:#d6b98c; color:#563522;">
+                    <span class="block text-xs font-medium">🚚 Consegnati</span>
+                    <span class="block text-2xl" id="count-delivered">0</span>
                 </button>
             </div>
-
-            <div class="flex flex-wrap items-center gap-2 mb-4">
-                <span class="text-sm text-gray-500">Tra quelli da fare, solo:</span>
-                <button onclick="app.filterOrders('pending')" id="filter-pending"
-                    class="bg-yellow-50 border-2 border-yellow-300 px-3 py-2 rounded-full text-sm font-bold">
-                    🔵 Da preparare <span class="text-yellow-700" id="count-pending">0</span>
-                </button>
-                <button onclick="app.filterOrders('in_preparation')" id="filter-in_preparation"
-                    class="bg-purple-50 border-2 border-purple-300 px-3 py-2 rounded-full text-sm font-bold">
-                    📦 Da assemblare <span class="text-purple-700" id="count-in_preparation">0</span>
-                </button>
-                <button onclick="app.filterOrders('ready')" id="filter-ready"
-                    class="bg-green-50 border-2 border-green-300 px-3 py-2 rounded-full text-sm font-bold">
-                    ✅ Pronti <span class="text-green-700" id="count-ready">0</span>
-                </button>
-            </div>
+            <p class="text-xs mb-3" style="color:#563522;">Tocca un riquadro per vedere solo quegli ordini. Toccalo di nuovo per tornare a tutti gli ordini da fare.</p>
 
             <!-- Filtri: cliente e periodo -->
-            <div class="bg-white rounded-lg shadow-lg p-4 mb-6">
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
-                    <div>
-                        <label class="block text-xs text-gray-600 mb-1">🔍 Cliente</label>
-                        <input type="text" id="order-customer-filter" placeholder="Nome, telefono o n. ordine..."
-                            class="w-full px-3 py-2 border rounded text-sm" oninput="app.applyOrderFilters()">
-                    </div>
-                    <div>
-                        <label class="block text-xs text-gray-600 mb-1">Consegna dal</label>
-                        <input type="date" id="order-date-from" class="w-full px-3 py-2 border rounded text-sm"
-                            onchange="app.applyOrderFilters()">
-                    </div>
-                    <div>
-                        <label class="block text-xs text-gray-600 mb-1">Consegna al</label>
-                        <input type="date" id="order-date-to" class="w-full px-3 py-2 border rounded text-sm"
-                            onchange="app.applyOrderFilters()">
-                    </div>
-                    <div class="flex items-end">
-                        <button onclick="app.clearOrderFilters()"
-                            class="w-full bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600 text-sm font-bold">
-                            🔄 Azzera filtri
-                        </button>
-                    </div>
+            <div class="bg-white rounded-xl shadow p-3 mb-4">
+                <input type="text" id="order-customer-filter" placeholder="Cerca cliente, telefono o n. ordine"
+                    class="w-full px-3 py-2 border rounded text-sm mb-2" oninput="app.applyOrderFilters()" aria-label="Cerca cliente">
+                <div class="flex flex-wrap gap-2" id="order-period-chips">
+                    <button type="button" data-periodo="today" onclick="app.setOrderPeriod('today')" class="px-3 py-1 rounded-full text-sm font-bold">Oggi</button>
+                    <button type="button" data-periodo="tomorrow" onclick="app.setOrderPeriod('tomorrow')" class="px-3 py-1 rounded-full text-sm font-bold">Domani</button>
+                    <button type="button" data-periodo="week" onclick="app.setOrderPeriod('week')" class="px-3 py-1 rounded-full text-sm font-bold">Settimana</button>
+                    <button type="button" data-periodo="month" onclick="app.setOrderPeriod('month')" class="px-3 py-1 rounded-full text-sm font-bold">Mese</button>
+                    <button type="button" data-periodo="all" onclick="app.setOrderPeriod('all')" class="px-3 py-1 rounded-full text-sm font-bold">Tutti</button>
                 </div>
-                <div class="flex flex-wrap gap-2 mt-3">
-                    <button onclick="app.setOrderPeriod('today')"
-                        class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-sm font-bold hover:bg-blue-200">Oggi</button>
-                    <button onclick="app.setOrderPeriod('tomorrow')"
-                        class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-sm font-bold hover:bg-blue-200">Domani</button>
-                    <button onclick="app.setOrderPeriod('week')"
-                        class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-sm font-bold hover:bg-blue-200">Questa settimana</button>
-                    <button onclick="app.setOrderPeriod('month')"
-                        class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-sm font-bold hover:bg-blue-200">Questo mese</button>
-                    <button onclick="app.setOrderPeriod('all')"
-                        class="px-3 py-1 rounded-full bg-gray-100 text-gray-800 text-sm font-bold hover:bg-gray-200">Tutti i periodi</button>
-                </div>
-                <p id="orders-filter-summary" class="text-sm text-gray-600 mt-3"></p>
+                <details id="orders-altre-date" class="mt-2">
+                    <summary class="text-sm font-bold cursor-pointer" style="color:#563522;">Altre date (dal, al)</summary>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-2">
+                        <div>
+                            <label class="block text-xs text-gray-600 mb-1">Consegna dal</label>
+                            <input type="date" id="order-date-from" class="w-full px-3 py-2 border rounded text-sm"
+                                onchange="app.applyOrderFilters()">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-600 mb-1">Consegna al</label>
+                            <input type="date" id="order-date-to" class="w-full px-3 py-2 border rounded text-sm"
+                                onchange="app.applyOrderFilters()">
+                        </div>
+                        <div class="flex items-end">
+                            <button type="button" onclick="app.clearOrderFilters()"
+                                class="w-full bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600 text-sm font-bold">
+                                🔄 Azzera filtri
+                            </button>
+                        </div>
+                    </div>
+                </details>
+                <p id="orders-filter-summary" class="text-sm text-gray-600 mt-2"></p>
             </div>
 
             <!-- Lista Ordini -->
@@ -1997,29 +1966,29 @@
     <!-- ========================================== -->
 
     <!-- 1. Configurazioni -->
-    <script src="js/config.js?v=1015"></script>
+    <script src="js/config.js?v=1017"></script>
 
     <!-- 2. Utility -->
-    <script src="js/utils.js?v=1015"></script>
+    <script src="js/utils.js?v=1017"></script>
 
     <!-- 3. Storage -->
-    <script src="js/storage.js?v=1015"></script>
+    <script src="js/storage.js?v=1017"></script>
 
     <!-- 4. Moduli -->
-    <script src="js/modules/customers.js?v=1015"></script>
-    <script src="js/modules/products.js?v=1015"></script>
-    <script src="js/modules/orders.js?v=1015"></script>
+    <script src="js/modules/customers.js?v=1017"></script>
+    <script src="js/modules/products.js?v=1017"></script>
+    <script src="js/modules/orders.js?v=1017"></script>
     <script src="js/modules/fidelity.js"></script>
     <script src="js/modules/coupons.js"></script>
     <script src="js/modules/settings.js"></script>
     <script src="js/modules/stats.js"></script>
     <script src="js/modules/qr.js"></script>
-    <script src="js/modules/whatsapp.js?v=1015"></script>
+    <script src="js/modules/whatsapp.js?v=1017"></script>
     <script src="js/test-data.js"></script>
 
     <!-- 5. App Principale (deve essere l'ultimo!) -->
     <script src="js/modules/auth.js"></script>
-    <script src="js/app.js?v=1015"></script>
+    <script src="js/app.js?v=1017"></script>
 </body>
 
 </html>
