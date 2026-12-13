@@ -42,124 +42,28 @@ const App = {
             this.updateLoaderStatus("Connessione a Dropbox...");
             await Storage.initDropbox();
 
-            // 4. Download dati da Dropbox (parallelo con fallback)
+            // 4. Carica i dati: da Dropbox se risponde, altrimenti quelli salvati sul telefono
+            this.updateLoaderStatus("Download dati da cloud...");
+            let cloud = null;
             if (Storage.dropboxClient) {
-                this.updateLoaderStatus("Download dati da cloud...");
-
-                try {
-                    // Prova PARALLELO (veloce)
-                    const [cloudCustomers, cloudProducts, cloudOrders, cloudFidelity, cloudCampaigns] =
-                        await Promise.all([
-                            Storage.loadDropbox(CONFIG.DROPBOX_PATHS.CUSTOMERS),
-                            Storage.loadDropbox(CONFIG.DROPBOX_PATHS.PRODUCTS),
-                            Storage.loadDropbox(CONFIG.DROPBOX_PATHS.ORDERS),
-                            Storage.loadDropbox(CONFIG.DROPBOX_PATHS.FIDELITY),
-                            Storage.loadDropbox(CONFIG.DROPBOX_PATHS.CAMPAIGNS)
-                        ]);
-
-                    // Helper per estrarre data dal nuovo formato {data, metadata} o vecchio formato
-                    const extractData = (cloudData) => {
-                        if (!cloudData) return null;
-                        if (cloudData.data && Array.isArray(cloudData.data)) return cloudData.data;
-                        if (Array.isArray(cloudData)) return cloudData;
-                        return null;
-                    };
-
-                    const customersData = extractData(cloudCustomers);
-                    const productsData = extractData(cloudProducts);
-                    const ordersData = extractData(cloudOrders);
-                    const fidelityData = extractData(cloudFidelity);
-                    const campaignsData = extractData(cloudCampaigns);
-
-                    if (customersData && customersData.length > 0) {
-                        CustomersModule.customers = customersData;
-                        Storage.saveLocal(CONFIG.STORAGE_KEYS.CUSTOMERS, customersData);
-                        console.log(`📥 Caricati ${customersData.length} clienti da Dropbox`);
-                    }
-
-                    if (productsData && productsData.length > 0) {
-                        ProductsModule.products = productsData;
-                        Storage.saveLocal(CONFIG.STORAGE_KEYS.PRODUCTS, productsData);
-                        console.log(`📥 Caricati ${productsData.length} prodotti da Dropbox`);
-                    }
-
-                    if (ordersData && ordersData.length > 0) {
-                        OrdersModule.orders = ordersData;
-                        Storage.saveLocal(CONFIG.STORAGE_KEYS.ORDERS, ordersData);
-                        console.log(`📥 Caricati ${ordersData.length} ordini da Dropbox`);
-                    }
-
-                    if (fidelityData && fidelityData.length > 0) {
-                        FidelityModule.fidelityCustomers = fidelityData;
-                        Storage.saveLocal(CONFIG.STORAGE_KEYS.FIDELITY, fidelityData);
-                        console.log(`📥 Caricati ${fidelityData.length} clienti fidelity da Dropbox`);
-                    }
-
-                    if (campaignsData && campaignsData.length > 0) {
-                        CouponsModule.campaigns = campaignsData;
-                        Storage.saveLocal(CONFIG.STORAGE_KEYS.CAMPAIGNS, campaignsData);
-                        console.log(`📥 Caricate ${campaignsData.length} campagne da Dropbox`);
-                    }
-
-                    console.log("✅ Dati sincronizzati (parallelo)");
-
-                } catch (error) {
-                    // Fallback SEQUENZIALE se parallelo fallisce
-                    console.warn("⚠️ Parallelo fallito, provo sequenziale...", error);
-                    this.updateLoaderStatus("Connessione lenta, download in corso...");
-
-                    const cloudCustomers = await Storage.loadDropbox(CONFIG.DROPBOX_PATHS.CUSTOMERS);
-                    const cloudProducts = await Storage.loadDropbox(CONFIG.DROPBOX_PATHS.PRODUCTS);
-                    const cloudOrders = await Storage.loadDropbox(CONFIG.DROPBOX_PATHS.ORDERS);
-                    const cloudFidelity = await Storage.loadDropbox(CONFIG.DROPBOX_PATHS.FIDELITY);
-                    const cloudCampaigns = await Storage.loadDropbox(CONFIG.DROPBOX_PATHS.CAMPAIGNS);
-
-                    // Helper per estrarre data
-                    const extractData = (cloudData) => {
-                        if (!cloudData) return null;
-                        if (cloudData.data && Array.isArray(cloudData.data)) return cloudData.data;
-                        if (Array.isArray(cloudData)) return cloudData;
-                        return null;
-                    };
-
-                    const customersData = extractData(cloudCustomers);
-                    const productsData = extractData(cloudProducts);
-                    const ordersData = extractData(cloudOrders);
-                    const fidelityData = extractData(cloudFidelity);
-                    const campaignsData = extractData(cloudCampaigns);
-
-                    if (customersData && customersData.length > 0) {
-                        CustomersModule.customers = customersData;
-                        Storage.saveLocal(CONFIG.STORAGE_KEYS.CUSTOMERS, customersData);
-                    }
-
-                    if (productsData && productsData.length > 0) {
-                        ProductsModule.products = productsData;
-                        Storage.saveLocal(CONFIG.STORAGE_KEYS.PRODUCTS, productsData);
-                    }
-
-                    if (ordersData && ordersData.length > 0) {
-                        OrdersModule.orders = ordersData;
-                        Storage.saveLocal(CONFIG.STORAGE_KEYS.ORDERS, ordersData);
-                    }
-
-                    if (fidelityData && fidelityData.length > 0) {
-                        FidelityModule.fidelityCustomers = fidelityData;
-                        Storage.saveLocal(CONFIG.STORAGE_KEYS.FIDELITY, fidelityData);
-                    }
-
-                    if (campaignsData && campaignsData.length > 0) {
-                        CouponsModule.campaigns = campaignsData;
-                        Storage.saveLocal(CONFIG.STORAGE_KEYS.CAMPAIGNS, campaignsData);
-                    }
-
-                    console.log("✅ Dati sincronizzati (sequenziale)");
-                }
+                // Una lettura che fallisce non deve mai bloccare l'apertura né svuotare i dati
+                const leggi = async (chiave) => {
+                    try { return await Storage.loadDropbox(chiave); } catch (e) { return null; }
+                };
+                const P = CONFIG.DROPBOX_PATHS;
+                const [c1, c2, c3, c4, c5] = await Promise.all([
+                    leggi(P.CUSTOMERS), leggi(P.PRODUCTS), leggi(P.ORDERS), leggi(P.FIDELITY), leggi(P.CAMPAIGNS)
+                ]);
+                cloud = { CUSTOMERS: c1, PRODUCTS: c2, ORDERS: c3, FIDELITY: c4, CAMPAIGNS: c5 };
             }
+            this.caricaDatiIniziali(cloud);
 
             // 5. Inizializza moduli
             this.updateLoaderStatus("Caricamento moduli...");
             await this.initModules();
+
+            // Se qualcosa era rimasto solo sul telefono, lo si manda ora su Dropbox (senza far aspettare)
+            Storage.riprovaInSospeso().catch(() => {});
 
             // 6. Setup UI
             this.updateLoaderStatus("Preparazione interfaccia...");
@@ -205,7 +109,47 @@ const App = {
         if (loader) loader.style.display = 'none';
     },
 
-    // Inizializza tutti i moduli
+    // Mette in memoria i dati all'apertura.
+    //  - Dropbox non risponde o il file non c'è ancora  -> si usano i dati salvati sul telefono
+    //  - ci sono modifiche del telefono non ancora su Dropbox -> si UNISCONO a quelle di Dropbox (niente perso)
+    //  - altrimenti si usano i dati di Dropbox, come prima (così le cancellazioni fatte da un altro telefono restano)
+    caricaDatiIniziali(cloud) {
+        const estrai = (x) => {
+            if (!x) return null;
+            if (x.data && Array.isArray(x.data)) return x.data;
+            if (Array.isArray(x)) return x;
+            return null;
+        };
+        const destinazioni = {
+            CUSTOMERS: (v) => { CustomersModule.customers = v; },
+            PRODUCTS: (v) => { ProductsModule.products = v; },
+            ORDERS: (v) => { OrdersModule.orders = v; },
+            FIDELITY: (v) => { FidelityModule.fidelityCustomers = v; },
+            CAMPAIGNS: (v) => { CouponsModule.campaigns = v; }
+        };
+
+        for (const nome of Object.keys(destinazioni)) {
+            const chiaveDropbox = CONFIG.DROPBOX_PATHS[nome];
+            const chiaveLocale = CONFIG.STORAGE_KEYS[nome];
+            const salvato = Storage.loadLocal(chiaveLocale, []);
+            const locale = Array.isArray(salvato) ? salvato : [];
+            const remoto = estrai(cloud ? cloud[nome] : null);
+
+            let risultato;
+            if (!remoto) {
+                risultato = locale;
+            } else if (Storage.inAttesa(chiaveDropbox) || (remoto.length === 0 && locale.length > 0)) {
+                risultato = Storage.mergeData(chiaveDropbox, locale, remoto);
+            } else {
+                risultato = remoto;
+            }
+
+            destinazioni[nome](risultato);
+            if (risultato !== locale) Storage.saveLocal(chiaveLocale, risultato);
+            console.log(`📥 ${nome}: ${risultato.length} (${!remoto ? 'dal telefono' : (risultato === remoto ? 'da Dropbox' : 'uniti')})`);
+        }
+    },
+
     // Inizializza tutti i moduli
     async initModules() {
         console.log("📦 Caricamento moduli...");
