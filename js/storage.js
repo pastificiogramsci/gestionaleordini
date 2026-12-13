@@ -293,7 +293,34 @@ const Storage = {
         } catch (e) { /* solo grafica */ }
     },
 
+    // ---- Salvataggi "in attesa": dati sul telefono non ancora arrivati su Dropbox ----
+    letturaFallita: {},
+
+    chiaveTracciata(key) {
+        return Object.values(CONFIG.DROPBOX_PATHS).includes(key);
+    },
+
+    segnaInAttesa(key) {
+        if (!this.chiaveTracciata(key)) return null;
+        const gettone = Date.now() + ':' + Math.random();
+        try { localStorage.setItem('inAttesa_' + key, gettone); } catch (e) { /* spazio pieno: pazienza */ }
+        return gettone;
+    },
+
+    togliInAttesa(key, gettone) {
+        if (!gettone) return;
+        try {
+            // Se nel frattempo c'è stato un altro salvataggio, resta "in attesa" per quello
+            if (localStorage.getItem('inAttesa_' + key) === gettone) localStorage.removeItem('inAttesa_' + key);
+        } catch (e) { /* niente */ }
+    },
+
+    inAttesa(key) {
+        try { return !!localStorage.getItem('inAttesa_' + key); } catch (e) { return false; }
+    },
+
     async saveDropbox(key, data, tentativo = 0) {
+        const gettoneAttesa = this.segnaInAttesa(key);
         if (!this.dropboxClient) { this.statoSync('locale'); return; }
 
         this.salvataggiInCorso++;
@@ -315,9 +342,11 @@ const Storage = {
             // 2. Controlla se ci sono conflitti prima di salvare
             let dataToSave = data;
             let revAttuale = null;
+            let letturaFallita = false;
 
             try {
                 const existingData = await this.loadDropbox(key);
+                if (!existingData && this.letturaFallita[key]) letturaFallita = true;
                 revAttuale = existingData?.rev || null;
 
                 if (existingData && existingData.metadata) {
@@ -349,10 +378,17 @@ const Storage = {
                     }
                 }
             } catch (loadError) {
-                // File non esiste ancora o errore di lettura - ok, salva normalmente
+                // File non esiste ancora (409): si salva normalmente.
+                // Altro errore di lettura: non si sa cosa c'è su Dropbox, quindi non lo si sovrascrive alla cieca.
                 if (loadError.status !== 409) {
-                    console.log('ℹ️ Impossibile controllare conflitti, salvo comunque');
+                    if (!(loadError && /Decryption/i.test(String(loadError.message)))) letturaFallita = true;
+                    console.log('ℹ️ Impossibile controllare conflitti');
                 }
+            }
+
+            if (letturaFallita) {
+                // I dati restano sul telefono (segnati "in attesa") e si riprova più tardi
+                throw { status: 0, message: 'Lettura di Dropbox non riuscita: salvataggio rimandato' };
             }
 
             // 2b. Dopo un merge, aggiorna anche la lista in memoria e il salvataggio locale
@@ -391,6 +427,9 @@ const Storage = {
             if (rispostaUpload && rispostaUpload.result) {
                 this.ultimaRev[key] = rispostaUpload.result.rev;
             }
+
+            // 4b. Arrivato su Dropbox: non è più "in attesa"
+            this.togliInAttesa(key, gettoneAttesa);
 
             // 5. Aggiorna timestamp del salvataggio locale
             this.lastLocalSave[key] = new Date().toISOString();
@@ -512,11 +551,38 @@ const Storage = {
         return cambiato;
     },
 
+    // Elenco dei dati in memoria, per nome
+    elencoDati() {
+        return {
+            CUSTOMERS: () => (typeof CustomersModule !== 'undefined' ? CustomersModule.customers : null),
+            PRODUCTS: () => (typeof ProductsModule !== 'undefined' ? ProductsModule.products : null),
+            ORDERS: () => (typeof OrdersModule !== 'undefined' ? OrdersModule.orders : null),
+            FIDELITY: () => (typeof FidelityModule !== 'undefined' ? FidelityModule.fidelityCustomers : null),
+            CAMPAIGNS: () => (typeof CouponsModule !== 'undefined' ? CouponsModule.campaigns : null),
+            SETTINGS: () => (typeof SettingsModule !== 'undefined' ? SettingsModule.items : null)
+        };
+    },
+
+    // Ritenta l'invio su Dropbox di ciò che era rimasto solo sul telefono (rete assente, pagina chiusa, ecc.)
+    async riprovaInSospeso() {
+        if (!this.dropboxClient || this.salvataggiInCorso > 0) return;
+        const dati = this.elencoDati();
+        for (const nome of Object.keys(dati)) {
+            const chiave = CONFIG.DROPBOX_PATHS[nome];
+            if (!chiave || !this.inAttesa(chiave)) continue;
+            const lista = dati[nome]();
+            if (!Array.isArray(lista)) continue;
+            await this.saveDropbox(chiave, lista);
+        }
+    },
+
     // Aggiorna i dati e, se è il momento giusto, ridisegna la schermata
     async aggiornamentoAutomatico() {
         try {
             // App in secondo piano (scheda nascosta, telefono in tasca): nessuna richiesta
             if (document.visibilityState === 'hidden') return;
+
+            await this.riprovaInSospeso();
 
             const cambiato = await this.aggiornaDaDropbox();
             if (cambiato) {
@@ -757,6 +823,7 @@ const Storage = {
     },
 
     async loadDropbox(key) {
+        this.letturaFallita[key] = false;
         if (!this.dropboxClient) return null;
 
         try {
@@ -822,6 +889,7 @@ const Storage = {
             }
 
             console.error(`❌ Errore caricamento ${key}:`, error);
+            this.letturaFallita[key] = true;
             return null;
         }
     },
