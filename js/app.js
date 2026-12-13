@@ -452,6 +452,51 @@ const App = {
         this.aggiornaPremiHome();
     },
 
+    // Ordini ancora aperti di un cliente, per la scheda "Cliente al banco"
+    htmlOrdiniAttiviBanco(customerId) {
+        const aperti = OrdersModule.getOrdersByCustomer(customerId)
+            .filter(o => o.status !== 'delivered' && o.status !== 'cancelled')
+            .sort((a, b) => String(a.deliveryDate || '9999').localeCompare(String(b.deliveryDate || '9999')) || String(a.deliveryTime || '').localeCompare(String(b.deliveryTime || '')));
+        if (!aperti.length) return '';
+        const oggi = Utils.today();
+        const dom = new Date(); dom.setDate(dom.getDate() + 1);
+        const domani = Utils.today(dom);
+        const fasi = { prepare: ['Da preparare', '#dc2626'], assemble: ['Da assemblare', '#d97706'], ready: ['Pronto', '#16a34a'] };
+        const blocchi = aperti.map(o => {
+            const [etichetta, colore] = fasi[OrdersModule.fase(o)] || fasi.prepare;
+            let quando = 'senza data';
+            if (o.deliveryDate) {
+                quando = o.deliveryDate === oggi ? 'oggi' : o.deliveryDate === domani ? 'domani'
+                    : (o.deliveryDate < oggi ? 'data passata (' : '') + Utils.formatDateWithDay(o.deliveryDate) + (o.deliveryDate < oggi ? ')' : '');
+            }
+            const ora = o.deliveryTime ? ' ore ' + o.deliveryTime : (o.deliveryPeriod ? (o.deliveryPeriod === 'mattina' ? ' mattina' : ' pomeriggio') : '');
+            const n = (o.items || []).length;
+            return `<div style="${this._stileNota}">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <span>#${this._escProd(o.orderNumber || '')} · ${this._escProd(quando + ora)}</span>
+                    <span style="background:${colore}; color:#fff; font-size:12px; border-radius:999px; padding:2px 10px; white-space:nowrap;">${etichetta}</span>
+                </div>
+                <div style="font-size:13px; font-weight:500;">${n} ${n === 1 ? 'prodotto' : 'prodotti'} · ${Utils.formatPrice(o.totalAmount || 0)}</div>
+                ${(o.notes || '').trim() ? `<div style="font-size:13px; font-weight:500; margin-top:2px;">📝 ${this._escProd(o.notes.trim())}</div>` : ''}
+                ${(o.items || []).filter(i => (i.note || '').trim()).map(i => `<div style="font-size:13px; font-weight:500; margin-top:2px;">📝 ${this._escProd(i.note.trim())}</div>`).join('')}
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px;">
+                    <button type="button" onclick="app.apriOrdineDalBanco('${o.id}')" style="background:#563522; color:#fff; border-radius:8px; font-size:14px;">Apri ordine</button>
+                    <button type="button" onclick="app.consegnaDalBanco('${o.id}')" style="background:#16a34a; color:#fff; border-radius:8px; font-size:14px;">Consegnato</button>
+                </div>
+            </div>`;
+        }).join('');
+        return `<div style="margin-top:8px;"><span style="${this._stileEtichettaNota}">${aperti.length === 1 ? 'HA UN ORDINE ATTIVO' : 'HA ' + aperti.length + ' ORDINI ATTIVI'}</span>${blocchi}</div>`;
+    },
+
+    apriOrdineDalBanco(orderId) {
+        this.viewOrderDetails(orderId);
+    },
+
+    consegnaDalBanco(orderId) {
+        this.consegnaOrdine(orderId);
+        if (document.getElementById('banco-cerca') && document.getElementById('banco-cerca').value.trim()) this.cercaClienteBanco();
+    },
+
     // Ricerca rapida "Cliente al banco"
     cercaClienteBanco() {
         const campo = document.getElementById('banco-cerca');
@@ -476,6 +521,7 @@ const App = {
             if (!f) {
                 return `<div class="border rounded-lg p-3 bg-gray-50">
                     <div class="font-bold text-gray-900">${nome}</div>${tel}
+                    ${this.htmlOrdiniAttiviBanco(c.id)}
                     <p class="text-sm text-gray-600 mt-1">Non è ancora nella Fidelity.</p>
                     <button onclick="app.bancoAggiungiAFidelity('${c.id}')" class="w-full mt-2 bg-purple-600 text-white py-2 rounded-lg font-bold">➕ Aggiungi alla Fidelity</button>
                 </div>`;
@@ -487,6 +533,7 @@ const App = {
                     <div><div class="font-bold text-gray-900">${nome}</div>${tel}</div>
                     <div class="text-right"><div class="font-bold text-purple-600">${prog.current}/${prog.needed} ⭐</div></div>
                 </div>
+                ${this.htmlOrdiniAttiviBanco(c.id)}
                 ${premi ? `<p class="font-bold text-green-700 mt-1">🎁 Ha ${premi === 1 ? '1 premio' : premi + ' premi'} da ritirare!</p>
                 <button onclick="app.showAvailableRewards('${c.id}')" class="w-full mt-2 bg-green-600 text-white font-bold text-lg py-3 rounded-lg">🎁 Riscuoti premio${premi > 1 ? ` (${premi})` : ''}</button>` : ''}
                 <div class="grid grid-cols-4 gap-2 mt-2">
