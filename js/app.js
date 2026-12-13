@@ -654,6 +654,7 @@ const App = {
     // ==========================================
 
     aggiornaOggi() {
+        this.mostraStatoCopia();
         // Data e ora in alto nella Home (l'ora si aggiorna da sola)
         const scriviOra = () => {
             const adesso = new Date();
@@ -4262,6 +4263,12 @@ const App = {
             depositPaid: document.getElementById('order-deposit-paid').checked
         };
 
+        if (!this.editingOrderId && !this._saltaControlloDoppio) {
+            const doppio = this.trovaOrdineDoppio(customerId, orderData.deliveryDate);
+            if (doppio) { this.chiediOrdineDoppio(doppio); return; }
+        }
+        this._saltaControlloDoppio = false;
+
         try {
             if (this.editingOrderId) {
                 // ✅ MODIFICA ORDINE ESISTENTE
@@ -4310,6 +4317,49 @@ const App = {
             console.error("❌ Errore salvataggio ordine:", error);
             Utils.showToast("❌ Errore: " + error.message, "error");
         }
+    },
+
+    // ---- Avviso: stesso cliente, stessa data, ordine ancora aperto ----
+    trovaOrdineDoppio(customerId, data) {
+        return OrdersModule.getOrdersByCustomer(customerId)
+            .find(o => o.deliveryDate === data && o.status !== 'delivered' && o.status !== 'cancelled') || null;
+    },
+
+    chiediOrdineDoppio(o) {
+        const vecchia = document.getElementById('ordine-doppio-overlay');
+        if (vecchia) vecchia.remove();
+        const fasi = { prepare: 'Da preparare', assemble: 'Da assemblare', ready: 'Pronto' };
+        const n = (o.items || []).length;
+        const nome = this._escProd(o.customerName || (() => { const c = CustomersModule.getCustomerById(o.customerId); return c ? `${c.firstName || ''} ${c.lastName || ''}`.trim() : 'Il cliente'; })());
+        const div = document.createElement('div');
+        div.id = 'ordine-doppio-overlay';
+        div.innerHTML = `<div class="fixed inset-0 flex items-center justify-center p-4" style="background:rgba(0,0,0,.5); z-index:10000;">
+            <div class="bg-white rounded-xl p-4 w-full" style="max-width:380px;">
+                <h3 class="font-bold text-lg">Ordine già presente</h3>
+                <p class="text-sm mt-2">${nome} ha già un ordine per questa data:</p>
+                <div style="${this._stileNota}">#${this._escProd(o.orderNumber || '')}${o.deliveryTime ? ' · ore ' + this._escProd(o.deliveryTime) : ''} · ${n} ${n === 1 ? 'prodotto' : 'prodotti'} · ${Utils.formatPrice(o.totalAmount || 0)}<br>${fasi[OrdersModule.fase(o)] || ''}</div>
+                <p class="text-sm mt-2">Vuoi salvare comunque un secondo ordine?</p>
+                <div class="grid grid-cols-2 gap-2 mt-3">
+                    <button type="button" onclick="app.ordineDoppioApri('${o.id}')" style="background:#563522; color:#fff; border-radius:8px; font-size:14px;">Apri quello esistente</button>
+                    <button type="button" onclick="app.ordineDoppioSalva()" style="background:#16a34a; color:#fff; border-radius:8px; font-size:14px;">Salva comunque</button>
+                </div>
+                <button type="button" onclick="document.getElementById('ordine-doppio-overlay').remove()" class="w-full mt-2 text-sm" style="background:#f6e0bb; color:#563522; border-radius:8px;">Torna all'ordine</button>
+            </div></div>`;
+        document.body.appendChild(div);
+    },
+
+    ordineDoppioSalva() {
+        const el = document.getElementById('ordine-doppio-overlay');
+        if (el) el.remove();
+        this._saltaControlloDoppio = true;
+        this.saveOrder();
+    },
+
+    ordineDoppioApri(orderId) {
+        const el = document.getElementById('ordine-doppio-overlay');
+        if (el) el.remove();
+        this.closeModal('new-order-modal');
+        this.viewOrderDetails(orderId);
     },
 
     updateCustomerStats(customerId) {
@@ -5782,7 +5832,91 @@ const App = {
         el.classList.toggle('hidden', !parti.length);
     },
 
+    // ---- Copia di sicurezza scaricabile ----
+    _chiaveUltimoBackup: 'ultimaCopiaSicurezza',
+
+    ultimaCopiaSicurezza() {
+        try {
+            const v = JSON.parse(localStorage.getItem(this._chiaveUltimoBackup) || 'null');
+            return v && v.quando ? v : null;
+        } catch (e) { return null; }
+    },
+
+    giorniDallaCopia() {
+        const u = this.ultimaCopiaSicurezza();
+        if (!u) return null;
+        return Math.floor((Date.now() - new Date(u.quando).getTime()) / 86400000);
+    },
+
+    mostraStatoCopia() {
+        const el = document.getElementById('backup-ultima');
+        if (el) {
+            const u = this.ultimaCopiaSicurezza();
+            el.textContent = u
+                ? `Ultima copia: ${new Date(u.quando).toLocaleString('it-IT', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${u.ordini} ordini, ${u.clienti} clienti`
+                : 'Non hai ancora scaricato nessuna copia.';
+        }
+        const box = document.getElementById('home-backup');
+        if (box) {
+            const g = this.giorniDallaCopia();
+            const rimandata = localStorage.getItem('copiaRimandataIl') === Utils.today();
+            const serve = (g === null || g >= 7) && !rimandata;
+            box.classList.toggle('hidden', !serve);
+            if (serve) {
+                box.innerHTML = `<p class="text-sm font-bold" style="color:#563522;">💾 ${g === null ? 'Non hai ancora una copia di sicurezza.' : 'L\'ultima copia di sicurezza ha ' + g + ' giorni.'}</p>
+                    <div class="grid grid-cols-2 gap-2 mt-2">
+                        <button type="button" onclick="app.scaricaCopiaSicurezza()" style="background:#563522; color:#fff; border-radius:8px; font-size:14px;">Scarica ora</button>
+                        <button type="button" onclick="app.rimandaCopia()" style="background:#f6e0bb; color:#563522; border-radius:8px; font-size:14px;">Più tardi</button>
+                    </div>`;
+            }
+        }
+    },
+
+    rimandaCopia() {
+        try { localStorage.setItem('copiaRimandataIl', Utils.today()); } catch (e) {}
+        this.mostraStatoCopia();
+    },
+
+    datiPerCopia() {
+        const el = Storage.elencoDati();
+        const dati = {};
+        Object.keys(el).forEach(k => { const v = el[k](); dati[k.toLowerCase()] = Array.isArray(v) ? v : []; });
+        return dati;
+    },
+
+    scaricaCopiaSicurezza() {
+        try {
+            const dati = this.datiPerCopia();
+            const adesso = new Date();
+            const contenuto = {
+                tipo: 'copia-sicurezza-gestionale-pastificio-gramsci',
+                versione: 1,
+                creataIl: adesso.toISOString(),
+                dati
+            };
+            const blob = new Blob([JSON.stringify(contenuto, null, 2)], { type: 'application/json' });
+            const pad = n => String(n).padStart(2, '0');
+            const nome = `copia-sicurezza-gestionale-${adesso.getFullYear()}-${pad(adesso.getMonth() + 1)}-${pad(adesso.getDate())}-${pad(adesso.getHours())}${pad(adesso.getMinutes())}.json`;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = nome;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+            localStorage.setItem(this._chiaveUltimoBackup, JSON.stringify({
+                quando: adesso.toISOString(),
+                ordini: dati.orders.filter(o => !o.deleted).length,
+                clienti: dati.customers.length
+            }));
+            this.mostraStatoCopia();
+            Utils.showToast('✅ Copia di sicurezza scaricata', 'success');
+        } catch (e) {
+            console.error('Errore copia di sicurezza', e);
+            Utils.showToast('❌ Non sono riuscito a creare la copia: ' + e.message, 'error');
+        }
+    },
+
     loadSettings() {
+        this.mostraStatoCopia();
         this.mostraInterruttori();
         console.log("⚙️ Caricamento impostazioni...");
         this.updateDropboxStatus();
