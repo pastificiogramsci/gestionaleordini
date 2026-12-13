@@ -526,6 +526,27 @@ _Pastificio Gramsci_`;
             box.appendChild(no);
             overlay.appendChild(box);
             document.body.appendChild(overlay);
+
+            // Aprire WhatsApp mette il gestionale in secondo piano (su alcuni telefoni lo chiude):
+            // il pulsante si attiva solo quando i dati sono già al sicuro su Dropbox (massimo 8 secondi di attesa)
+            if (typeof Storage !== 'undefined' && Storage.salvataggiInCorso > 0) {
+                const testoOriginale = si.textContent;
+                si.disabled = true;
+                si.style.opacity = '0.6';
+                si.textContent = '⏳ Salvataggio in corso...';
+                const inizio = Date.now();
+                const controlla = () => {
+                    if (!document.body.contains(overlay)) return;
+                    if (Storage.salvataggiInCorso > 0 && Date.now() - inizio < 8000) {
+                        setTimeout(controlla, 200);
+                        return;
+                    }
+                    si.disabled = false;
+                    si.style.opacity = '1';
+                    si.textContent = testoOriginale;
+                };
+                setTimeout(controlla, 200);
+            }
         } catch (e) {
             console.error('❌ Errore riquadro WhatsApp:', e);
         }
