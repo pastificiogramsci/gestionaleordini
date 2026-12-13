@@ -547,6 +547,7 @@
 
             <!-- Premi da ritirare -->
             <div id="home-premi" class="hidden bg-white rounded-xl p-3 mb-4" style="border:2px solid #22c55e;"></div>
+            <div id="home-backup" class="hidden rounded-xl p-3 mb-4" style="background:#fdf1de; border:2px solid #e3cfae;"></div>
 
             <!-- Oggi -->
             <div class="mb-6">
@@ -635,7 +636,7 @@
                 </div>
             </div>
 
-            <p class="text-center text-xs mt-2 mb-20" style="color:#8b6f47;">Versione 13 dic 2026 · 13:00</p>
+            <p class="text-center text-xs mt-2 mb-20" style="color:#8b6f47;">Versione 13 dic 2026 · 22:00</p>
 </div>
 
         <!-- Statistiche Tab -->
@@ -1855,6 +1856,14 @@
                 </label>
             </div>
 
+            <!-- Copia di sicurezza -->
+            <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                <h3 class="text-xl font-bold mb-2">💾 Copia di sicurezza</h3>
+                <p class="text-sm text-gray-600 mb-3">Salva tutti i dati (ordini, clienti, prodotti, fidelity) in un file sul tuo telefono o computer. Il file contiene i dati dei clienti: tienilo solo su dispositivi tuoi.</p>
+                <button type="button" onclick="app.scaricaCopiaSicurezza()" class="w-full py-3 rounded-lg font-bold text-white" style="background:#563522;">Scarica copia di sicurezza</button>
+                <p id="backup-ultima" class="text-sm text-gray-600 mt-2"></p>
+            </div>
+
             <!-- Sincronizzazione Dropbox -->
             <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
                 <h3 class="text-xl font-bold mb-4">📦 Sincronizzazione Dropbox</h3>
@@ -1947,29 +1956,29 @@
     <!-- ========================================== -->
 
     <!-- 1. Configurazioni -->
-    <script src="js/config.js?v=1027"></script>
+    <script src="js/config.js?v=1028"></script>
 
     <!-- 2. Utility -->
-    <script src="js/utils.js?v=1027"></script>
+    <script src="js/utils.js?v=1028"></script>
 
     <!-- 3. Storage -->
-    <script src="js/storage.js?v=1027"></script>
+    <script src="js/storage.js?v=1028"></script>
 
     <!-- 4. Moduli -->
-    <script src="js/modules/customers.js?v=1027"></script>
-    <script src="js/modules/products.js?v=1027"></script>
-    <script src="js/modules/orders.js?v=1027"></script>
+    <script src="js/modules/customers.js?v=1028"></script>
+    <script src="js/modules/products.js?v=1028"></script>
+    <script src="js/modules/orders.js?v=1028"></script>
     <script src="js/modules/fidelity.js"></script>
     <script src="js/modules/coupons.js"></script>
     <script src="js/modules/settings.js"></script>
     <script src="js/modules/stats.js"></script>
     <script src="js/modules/qr.js"></script>
-    <script src="js/modules/whatsapp.js?v=1027"></script>
+    <script src="js/modules/whatsapp.js?v=1028"></script>
     <script src="js/test-data.js"></script>
 
     <!-- 5. App Principale (deve essere l'ultimo!) -->
     <script src="js/modules/auth.js"></script>
-    <script src="js/app.js?v=1027"></script>
+    <script src="js/app.js?v=1028"></script>
 </body>
 
 </html>
