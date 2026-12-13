@@ -2080,20 +2080,21 @@ const App = {
                 const product = ProductsModule.getProductById(item.productId);
                 const nome = product ? product.name : 'Prodotto non trovato';
                 const qta = product ? Utils.formatProductQuantity(item.quantity, product, item) : item.quantity;
+                const notaRiga = this.htmlNotaProdotto(item);
                 if (!item.prepared) {
-                    return `<div class="flex items-center justify-between gap-2 p-3 rounded-lg mb-2" style="background:#fee2e2; border:2px solid #ef4444;">
+                    return `<div class="mb-2"><div class="flex items-center justify-between gap-2 p-3 rounded-lg" style="background:#fee2e2; border:2px solid #ef4444;">
                         <div><p class="font-bold" style="color:#991b1b;">${nome}</p><p class="text-sm" style="color:#991b1b;">${qta}</p></div>
                         <div class="text-right"><span class="block text-sm font-extrabold mb-1" style="color:#dc2626;">❌ MANCA, non ancora fatto</span>
-                        <button type="button" onclick="app.markItemPrepared('${order.id}', ${idx})" class="px-4 py-2 rounded-lg font-bold text-white bg-green-600 hover:bg-green-700">✓ Fatto</button></div></div>`;
+                        <button type="button" onclick="app.markItemPrepared('${order.id}', ${idx})" class="px-4 py-2 rounded-lg font-bold text-white bg-green-600 hover:bg-green-700">✓ Fatto</button></div></div>${notaRiga}</div>`;
                 }
                 if (item.assembled) {
-                    return `<button type="button" onclick="app.toggleAssemblato('${order.id}', ${idx})" class="w-full flex items-center justify-between gap-2 p-3 rounded-lg mb-2 text-left" style="background:#dcfce7; border:2px solid #16a34a;">
+                    return `<div class="mb-2"><button type="button" onclick="app.toggleAssemblato('${order.id}', ${idx})" class="w-full flex items-center justify-between gap-2 p-3 rounded-lg text-left" style="background:#dcfce7; border:2px solid #16a34a;">
                         <div><p class="font-bold" style="color:#166534;">${nome}</p><p class="text-sm" style="color:#166534;">${qta}</p></div>
-                        <span class="text-2xl">✅</span></button>`;
+                        <span class="text-2xl">✅</span></button>${notaRiga}</div>`;
                 }
-                return `<button type="button" onclick="app.toggleAssemblato('${order.id}', ${idx})" class="w-full flex items-center justify-between gap-2 p-3 rounded-lg mb-2 text-left" style="background:#fff; border:2px solid #d6b98c;">
+                return `<div class="mb-2"><button type="button" onclick="app.toggleAssemblato('${order.id}', ${idx})" class="w-full flex items-center justify-between gap-2 p-3 rounded-lg text-left" style="background:#fff; border:2px solid #d6b98c;">
                     <div><p class="font-bold" style="color:#563522;">${nome}</p><p class="text-sm text-gray-600">${qta}</p></div>
-                    <span class="text-2xl">⬜</span></button>`;
+                    <span class="text-2xl">⬜</span></button>${notaRiga}</div>`;
             }).join('');
             let azione;
             if (pronto) {
@@ -2109,7 +2110,7 @@ const App = {
                         <span><span class="text-2xl font-extrabold" style="color:#563522;">#${order.orderNumber || 'N/A'}</span> <span class="font-bold">${nome}</span></span>
                         <span class="text-xs font-bold px-2 py-1 rounded bg-green-100 text-green-800 whitespace-nowrap">✅ Pronto</span>
                     </summary>
-                    <div class="mt-3">${righe}</div>
+                    <div class="mt-3">${this.htmlNotaOrdine(order)}${righe}</div>
                     <div class="mt-3">${azione}</div>
                 </details>`;
             }
@@ -2118,8 +2119,9 @@ const App = {
                     <div><p class="text-3xl font-extrabold" style="color:#563522;">#${order.orderNumber || 'N/A'}</p>
                         <p class="font-bold">${CustomersModule.getFullName(order.customerId)}</p>
                         ${this.orarioPrep(order) ? `<p class="text-sm font-medium" style="color:#563522;">${this.orarioPrep(order)}</p>` : ''}</div>
-                    <div class="text-right">${etichetta}<p class="text-xs text-gray-500 mt-1">${fatti}/${(order.items || []).length} fatti</p></div>
+                    <div class="text-right">${etichetta}${this.contaNote(order) ? `<span class="inline-block text-xs font-extrabold px-2 py-1 rounded ml-1" style="background:#fff3c4; color:#5c3b00;">📝 ${this.contaNote(order)}</span>` : ''}<p class="text-xs text-gray-500 mt-1">${fatti}/${(order.items || []).length} fatti</p></div>
                 </div>
+                ${this.htmlNotaOrdine(order)}
                 ${righe}
                 <div class="mt-3">${azione}</div>
             </div>`;
@@ -2298,6 +2300,14 @@ const App = {
                 })()}</p>
                     </div>
                     <div class="flex items-center gap-3">
+                        ${(() => {
+                            const nNote = p.orders.filter(o => {
+                                const od = OrdersModule.getOrderById(o.orderId);
+                                const it = od && od.items.find(i => i.productId === p.productId);
+                                return (it && (it.note || '').trim()) || (od && (od.notes || '').trim());
+                            }).length;
+                            return nNote ? `<span class="text-sm font-extrabold rounded-full px-3 py-1" style="background:#fff3c4; color:#5c3b00;">📝 ${nNote}</span>` : '';
+                        })()}
                         <span class="text-sm font-bold bg-white bg-opacity-30 rounded-full px-3 py-1">${p.orders.filter(o => {
                     const order = OrdersModule.getOrderById(o.orderId);
                     const item = order.items.find(i => i.productId === p.productId);
@@ -2380,16 +2390,10 @@ const App = {
                                 `}
                             </td>
                         </tr>
-                        ${order.notes && order.notes.trim() ? `
-                            <tr class="${isPrepared ? 'bg-green-50' : ''}">
-                                <td colspan="6" class="px-3 py-2">
-                                    <div class="bg-yellow-50 border-l-4 border-yellow-400 p-2 rounded">
-                                        <span class="text-xs font-bold text-yellow-800">📝 Note:</span>
-                                        <span class="text-xs text-gray-700 ml-2">${order.notes}</span>
-                                    </div>
-                                </td>
-                            </tr>
-                        ` : ''}
+                        ${(() => {
+                            const note = this.htmlNotaProdotto(item) + this.htmlNotaOrdine(order);
+                            return note ? `<tr class="${isPrepared ? 'bg-green-50' : ''}"><td colspan="6" class="px-3 py-1">${note}</td></tr>` : '';
+                        })()}
                     `;
                 }).join('')}
                 </tbody>
@@ -2420,12 +2424,7 @@ const App = {
                         })()}</p>
                                 </div>
                                 
-                                ${order.notes && order.notes.trim() ? `
-                                    <div class="bg-yellow-50 border-l-4 border-yellow-400 p-3 rounded mb-3">
-                                        <p class="text-xs font-bold text-yellow-800 mb-1">📝 Note:</p>
-                                        <p class="text-sm text-gray-700">${order.notes}</p>
-                                    </div>
-                                ` : ''}
+                                ${this.htmlNotaProdotto(item)}${this.htmlNotaOrdine(order)}
                                 
                                 ${isPrepared ? `
                                     <div class="space-y-2">
@@ -2915,9 +2914,12 @@ const App = {
                     const product = ProductsModule.getProductById(item.productId);
                     const bagsData = app.getBagsData(o.id, item.productId);
                     const bagsInfo = bagsData.total > 0 ? ` <span class="text-blue-600">(${bagsData.total} sacch.)</span>` : '';
-                    return `<div class="flex items-center">
-                                                        <span class="w-2 h-2 bg-blue-500 rounded-full mr-2"></span>
-                                                        <span><strong>${product?.name || 'Prodotto'}</strong> - ${Utils.formatProductQuantity(item.quantity, product, item)}${bagsInfo}</span>
+                    return `<div>
+                                                        <div class="flex items-center">
+                                                            <span class="w-2 h-2 bg-blue-500 rounded-full mr-2"></span>
+                                                            <span><strong>${product?.name || 'Prodotto'}</strong> - ${Utils.formatProductQuantity(item.quantity, product, item)}${bagsInfo}</span>
+                                                        </div>
+                                                        ${(item.note || '').trim() ? `<div class="font-semibold text-sm rounded px-2 py-1 mt-1 ml-4" style="background:#fff3c4; color:#5c3b00;">📝 ${this._escProd(item.note.trim())}</div>` : ''}
                                                     </div>`;
                 }).join('')}
                                                 ${o.items.length > 3 ? `<div class="text-gray-500 italic text-center mt-2">...e altri ${o.items.length - 3} prodotti</div>` : ''}
@@ -2925,12 +2927,7 @@ const App = {
                                         </div>
                                         
                                         
-                                        ${o.notes && o.notes.trim() ? `
-                                        <div class="mt-3 bg-yellow-50 border-l-4 border-yellow-400 p-3 rounded">
-                                            <p class="text-sm font-bold text-yellow-800 mb-1">📝 Note:</p>
-                                            <p class="text-sm text-gray-700">${o.notes}</p>
-                                        </div>
-                                        ` : ''}
+                                        ${this.htmlNotaOrdine(o)}
 
                                         <p class="text-xs text-gray-500 mt-2">Creato: ${Utils.formatDateTime(o.createdAt)}</p>
                                     </div>
@@ -3399,6 +3396,7 @@ const App = {
         this.mostraFascia();
         this.rendiScorciatoieData();
         document.getElementById('order-notes').value = '';
+        this.mostraNoteVelociOrdine();
         document.getElementById('order-deposit').value = '';
         document.getElementById('order-deposit-paid').checked = false;
 
@@ -3877,6 +3875,9 @@ const App = {
     },
 
     showQuantityModal(product) {
+        const notaIniziale = (this.editingCartIndex !== null && this.orderItems[this.editingCartIndex])
+            ? (this.orderItems[this.editingCartIndex].note || '') : '';
+        const noteVeloci = this.noteFrequentiProdotto(product.id);
         const modalHtml = `
         <div class="space-y-responsive">
             <h3 class="modal-heading-responsive">📦 ${product.name}</h3>
@@ -3889,6 +3890,13 @@ const App = {
             <div class="form-group-responsive">
                 <label>Quantità ${product.unit === 'pz' ? '(pezzi)' : product.mode === 'weight' ? '(pezzi, converti automaticamente in kg)' : '(kg)'}</label>
                 <input type="number" id="quick-quantity" class="input-responsive" value="1" min="0.01" step="0.01" autofocus>
+            </div>
+
+            <div class="form-group-responsive">
+                <label>📝 Nota su questo prodotto (facoltativa)</label>
+                <input type="text" id="quick-note" class="input-responsive" maxlength="150"
+                       value="${this._escProd(notaIniziale)}" placeholder="Es: dividere in 2 sacchetti">
+                <div id="quick-note-chips">${noteVeloci.length ? `<p class="text-xs text-gray-500 mt-2">Usate spesso con questo prodotto:</p>${this.htmlChipNote(noteVeloci, 'app.toccaNotaProdotto')}` : ''}</div>
             </div>
             
             <div class="button-group-responsive">
@@ -3917,6 +3925,12 @@ const App = {
 
         // Focus su input quantità
         setTimeout(() => {
+            this.evidenziaChipNote('quick-note', 'quick-note-chips', ',');
+            const campoNota = document.getElementById('quick-note');
+            if (campoNota) {
+                campoNota.addEventListener('input', () => this.evidenziaChipNote('quick-note', 'quick-note-chips', ','));
+                campoNota.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.confirmQuickAddProduct(product.id); });
+            }
             const input = document.getElementById('quick-quantity');
             input.focus();
             input.select();
@@ -3965,13 +3979,15 @@ const App = {
         }
 
         // Aggiungi al carrello
+        const nota = ((document.getElementById('quick-note') || {}).value || '').trim();
         const cartItem = {
             productId: product.id,
             quantity: finalQuantity,
             unit: unit,
             mode: product.mode || 'pieces',
             price: product.price,
-            prepared: false
+            prepared: false,
+            ...(nota ? { note: nota } : {})
         };
 
         if (this.editingCartIndex !== null) {
@@ -4094,6 +4110,7 @@ const App = {
                 <div class="flex-1">
                     <p class="font-bold text-gray-800">${product.name}</p>
                     <p class="text-sm text-gray-600">${displayQty} × ${Utils.formatPrice(item.price)} = ${Utils.formatPrice(item.quantity * item.price)}</p>
+                    ${(item.note || '').trim() ? `<p class="text-sm font-bold mt-1 rounded px-2 py-1" style="background:#fff3c4; color:#5c3b00;">📝 ${this._escProd(item.note.trim())}</p>` : ''}
                 </div>
                 <div class="flex gap-2">
                     <button onclick="app.editCartItem(${index})" 
@@ -4330,6 +4347,7 @@ const App = {
         document.getElementById('order-delivery-period').value = order.deliveryTime ? '' : (order.deliveryPeriod || '');
         this.mostraFascia();
         document.getElementById('order-notes').value = order.notes || '';
+        this.mostraNoteVelociOrdine();
         document.getElementById('order-deposit').value = order.deposit || '';
         document.getElementById('order-deposit-paid').checked = order.depositPaid || false;
 
@@ -4340,7 +4358,8 @@ const App = {
             unit: item.unit,
             mode: item.mode,
             price: item.price,
-            prepared: item.prepared || false
+            prepared: item.prepared || false,
+            ...(item.note ? { note: item.note } : {})
         }));
 
         // Mostra prodotti nel carrello
@@ -4580,6 +4599,7 @@ const App = {
                             <div class="flex-1">
                                 <p class="font-medium text-gray-800">${item.productName}</p>
                                 <p class="text-sm text-gray-600">Quantità: ${item.quantity} ${item.unit || 'kg'}</p>
+                                ${this.htmlNotaProdotto(item)}
                                 ${bagsData.total > 0 ? `
                                     <div class="mt-2 bg-blue-50 rounded p-2">
                                         <p class="text-xs font-bold text-blue-800 mb-1">📦 Sacchetti:</p>
@@ -4631,12 +4651,7 @@ const App = {
         </div>
 
         <!-- Note (se presenti) -->
-        ${order.notes && order.notes.trim() ? `
-            <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded mb-4">
-                <h4 class="font-bold text-yellow-800 mb-2">📝 Note</h4>
-                <p class="text-sm text-gray-700 whitespace-pre-wrap">${order.notes}</p>
-            </div>
-        ` : ''}
+        ${this.htmlNotaOrdine(order)}
 
         <!-- Pulsanti Azione -->
         ${order.status !== 'delivered' ? `
@@ -5120,6 +5135,126 @@ const App = {
 
         container.innerHTML = chip('all', `Tutte (${products.length})`) +
             categories.map(cat => chip(cat, `${this._escProd(cat)} (${products.filter(p => p.category === cat).length})`)).join('');
+    },
+
+    // ---- Note: riquadri ben visibili ----
+    _stileNota: 'background:#fff3c4; border-left:6px solid #e08a00; border-radius:8px; padding:8px 10px; margin:6px 0; font-size:15px; font-weight:600; color:#5c3b00; line-height:1.35; white-space:pre-wrap; word-break:break-word;',
+    _stileEtichettaNota: 'display:block; font-size:11px; font-weight:700; letter-spacing:.04em; color:#a45f00; margin-bottom:2px;',
+
+    htmlNotaOrdine(order) {
+        const t = ((order && order.notes) || '').trim();
+        if (!t) return '';
+        return `<div style="${this._stileNota}"><span style="${this._stileEtichettaNota}">📝 NOTA ORDINE</span>${this._escProd(t)}</div>`;
+    },
+
+    htmlNotaProdotto(item) {
+        const t = ((item && item.note) || '').trim();
+        if (!t) return '';
+        return `<div style="${this._stileNota}"><span style="${this._stileEtichettaNota}">📝 NOTA SU QUESTO PRODOTTO</span>${this._escProd(t)}</div>`;
+    },
+
+    // Quante note ci sono in un ordine (generale + per prodotto)
+    contaNote(order) {
+        if (!order) return 0;
+        let n = ((order.notes || '').trim()) ? 1 : 0;
+        (order.items || []).forEach(i => { if ((i.note || '').trim()) n++; });
+        return n;
+    },
+
+    // Note usate più spesso (dagli ordini già fatti). Si costruiscono da sole, niente da configurare.
+    _contaFrasi(frasi, max) {
+        const mappa = new Map();
+        frasi.forEach(f => {
+            const testo = String(f || '').trim();
+            if (!testo) return;
+            const k = testo.toLowerCase();
+            const e = mappa.get(k) || { testo, n: 0 };
+            e.n++;
+            mappa.set(k, e);
+        });
+        return [...mappa.values()].sort((a, b) => b.n - a.n || a.testo.localeCompare(b.testo)).slice(0, max);
+    },
+
+    noteFrequentiProdotto(productId, max = 4) {
+        const ordini = OrdersModule.orders.filter(o => !o.deleted);
+        const dagliItem = [];
+        ordini.forEach(o => (o.items || []).forEach(i => { if (i.productId === productId && i.note) dagliItem.push(i.note); }));
+        let risultato = this._contaFrasi(dagliItem, max).map(e => e.testo);
+
+        if (risultato.length < max) {
+            // Aiuto iniziale: note generali degli ordini che nominano il prodotto (es. "lunghezza sfoglia lasagne")
+            const prodotto = ProductsModule.getProductById(productId);
+            const parole = String((prodotto && prodotto.name) || '').toLowerCase().split(/[^a-zà-ú0-9]+/).filter(w => w.length >= 4);
+            if (parole.length) {
+                const generali = [];
+                ordini.forEach(o => String(o.notes || '').split('\n').forEach(riga => {
+                    const r = riga.trim();
+                    if (r && parole.some(w => r.toLowerCase().includes(w))) generali.push(r);
+                }));
+                this._contaFrasi(generali, max).forEach(e => {
+                    if (risultato.length < max && !risultato.some(x => x.toLowerCase() === e.testo.toLowerCase())) risultato.push(e.testo);
+                });
+            }
+        }
+        return risultato;
+    },
+
+    noteFrequentiOrdine(max = 5) {
+        const frasi = [];
+        OrdersModule.orders.filter(o => !o.deleted).forEach(o =>
+            String(o.notes || '').split('\n').forEach(r => { if (r.trim()) frasi.push(r.trim()); }));
+        // Solo quelle usate almeno 2 volte, così non si riempie di note uniche
+        return this._contaFrasi(frasi, 50).filter(e => e.n >= 2).slice(0, max).map(e => e.testo);
+    },
+
+    htmlChipNote(note, azione) {
+        return note.map(t => `<button type="button" data-nota="${this._escProd(t)}" onclick="${azione}(this)"
+            class="px-3 py-2 rounded-full text-sm font-bold mr-2 mt-2" style="background:#f6e0bb; color:#563522; min-height:0;">${this._escProd(t)}</button>`).join('');
+    },
+
+    // Tocco su una nota veloce: aggiunge (o toglie) il testo nel campo
+    toccaNotaProdotto(btn) {
+        const campo = document.getElementById('quick-note');
+        if (!campo) return;
+        const t = btn.dataset.nota;
+        const attuali = campo.value.split(',').map(x => x.trim()).filter(Boolean);
+        const i = attuali.findIndex(x => x.toLowerCase() === t.toLowerCase());
+        if (i >= 0) attuali.splice(i, 1); else attuali.push(t);
+        campo.value = attuali.join(', ');
+        this.evidenziaChipNote('quick-note', 'quick-note-chips', ',');
+    },
+
+    toccaNotaOrdine(btn) {
+        const campo = document.getElementById('order-notes');
+        if (!campo) return;
+        const t = btn.dataset.nota;
+        const righe = campo.value.split('\n').map(x => x.trim()).filter(Boolean);
+        const i = righe.findIndex(x => x.toLowerCase() === t.toLowerCase());
+        if (i >= 0) righe.splice(i, 1); else righe.push(t);
+        campo.value = righe.join('\n');
+        this.evidenziaChipNote('order-notes', 'order-notes-chips', '\n');
+    },
+
+    evidenziaChipNote(idCampo, idChips, separatore) {
+        const campo = document.getElementById(idCampo);
+        const box = document.getElementById(idChips);
+        if (!campo || !box) return;
+        const usate = campo.value.split(separatore).map(x => x.trim().toLowerCase()).filter(Boolean);
+        box.querySelectorAll('button[data-nota]').forEach(b => {
+            const on = usate.includes(b.dataset.nota.toLowerCase());
+            b.style.background = on ? '#563522' : '#f6e0bb';
+            b.style.color = on ? '#fff' : '#563522';
+        });
+    },
+
+    mostraNoteVelociOrdine() {
+        const box = document.getElementById('order-notes-chips');
+        if (!box) return;
+        const note = this.noteFrequentiOrdine();
+        box.innerHTML = note.length
+            ? `<p class="text-xs text-gray-500 mt-2">Note usate spesso, tocca per aggiungere:</p>${this.htmlChipNote(note, 'app.toccaNotaOrdine')}`
+            : '';
+        this.evidenziaChipNote('order-notes', 'order-notes-chips', '\n');
     },
 
     ricordaCategoriaProdotti(el) {
