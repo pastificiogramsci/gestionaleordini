@@ -3918,11 +3918,26 @@ const App = {
         // Chiudi autocomplete
         document.getElementById('product-autocomplete-list').classList.add('hidden');
 
+        // Scegliere un prodotto dalla ricerca significa SEMPRE aggiungerne uno nuovo
+        // (un "modifica" rimasto a metà non deve sostituire un'altra riga)
+        this.editingCartIndex = null;
+
         // Mostra modal per quantità
         this.showQuantityModal(product);
     },
 
+    annullaQuantita() {
+        const m = document.getElementById('quick-quantity-modal');
+        if (m) m.remove();
+        this.editingCartIndex = null;
+        const campo = document.getElementById('cart-product-search');
+        if (campo) campo.value = '';
+    },
+
     showQuantityModal(product) {
+        // Mai due finestre quantità insieme (un doppio tocco ne apriva due con gli stessi campi)
+        const aperta = document.getElementById('quick-quantity-modal');
+        if (aperta) aperta.remove();
         const notaIniziale = (this.editingCartIndex !== null && this.orderItems[this.editingCartIndex])
             ? (this.orderItems[this.editingCartIndex].note || '') : '';
         const noteVeloci = this.noteFrequentiProdotto(product.id);
@@ -3948,7 +3963,7 @@ const App = {
             </div>
             
             <div class="button-group-responsive">
-                <button onclick="document.getElementById('quick-quantity-modal').remove(); document.getElementById('cart-product-search').value = ''" 
+                <button onclick="app.annullaQuantita()" 
                         class="btn-responsive btn-secondary-responsive" style="flex: 1;">
                     Annulla
                 </button>
@@ -3980,6 +3995,7 @@ const App = {
                 campoNota.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.confirmQuickAddProduct(product.id); });
             }
             const input = document.getElementById('quick-quantity');
+            if (!input) return; // finestra già chiusa
             input.focus();
             input.select();
 
@@ -4197,7 +4213,8 @@ const App = {
 
         // Pre-compila quantità
         setTimeout(() => {
-            document.getElementById('quick-quantity').value = displayQty.toFixed(2);
+            const campoQta = document.getElementById('quick-quantity');
+            if (campoQta) campoQta.value = displayQty.toFixed(2);
         }, 100);
     },
 
@@ -4425,6 +4442,9 @@ const App = {
         this.originalOrder = JSON.parse(JSON.stringify(order));
 
         this.editingOrderId = orderId;
+        this.editingCartIndex = null;
+        const quantitaAperta = document.getElementById('quick-quantity-modal');
+        if (quantitaAperta) quantitaAperta.remove();
         this.openModal('new-order-modal');
 
         // Popola ricerca clienti
@@ -5988,6 +6008,11 @@ const App = {
     },
 
     closeModal(modalId) {
+        if (modalId === 'new-order-modal') {
+            this.editingCartIndex = null;
+            const q = document.getElementById('quick-quantity-modal');
+            if (q) q.remove();
+        }
         const modal = document.getElementById(modalId);
         if (modal) {
             modal.classList.add('hidden');
