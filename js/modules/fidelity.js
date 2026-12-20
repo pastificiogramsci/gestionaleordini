@@ -134,15 +134,21 @@ const FidelityModule = {
         fidelity.updatedAt = new Date().toISOString();
 
         // Cronologia
-        fidelity.history.push({
+        const voce = {
             id: Utils.generateId(),
             type: 'earned',
             stamps: stampsToAdd,
             orderId: orderId,
             date: new Date().toISOString()
-        });
+        };
+        fidelity.history.push(voce);
 
         this.saveFidelity();
+
+        // Aggiunta fatta a mano (non da un ordine): per qualche secondo si può annullare con un tocco
+        if (!orderId && window.app && typeof window.app.mostraAnnullaBollini === 'function') {
+            window.app.mostraAnnullaBollini(customerId, voce.id, stampsToAdd);
+        }
 
         // Calcola premi disponibili
         const availableRewards = this.getAvailableRewards(customerId).length;
@@ -175,6 +181,64 @@ const FidelityModule = {
         }
 
         return fidelity;
+    },
+
+    // Prima di annullare un'aggiunta: dice se si può fare e cosa succederebbe.
+    // Ritorna { ok, motivo, togliePremio }
+    verificaAnnullaAggiunta(customerId, historyId) {
+        const f = this.getFidelityCustomer(customerId);
+        if (!f) return { ok: false, motivo: 'Cliente non nel programma fidelity' };
+        const voce = (f.history || []).find(h => h.id === historyId);
+        if (!voce || voce.type !== 'earned') return { ok: false, motivo: 'Aggiunta non trovata' };
+        if (voce.annullato) return { ok: false, motivo: 'Questa aggiunta è già stata annullata' };
+        if (voce.orderId) return { ok: false, motivo: 'Questi bollini sono legati a un ordine consegnato: si tolgono riaprendo l\'ordine' };
+
+        const per = CONFIG.FIDELITY.STAMPS_FOR_REWARD;
+        let stamps = f.stamps - voce.stamps;
+        let premiDaTogliere = 0;
+        while (stamps < 0) { stamps += per; premiDaTogliere++; }
+        const nonRiscattati = (f.rewards || []).filter(r => !r.redeemed).length;
+        if (premiDaTogliere > nonRiscattati) {
+            return { ok: false, motivo: 'Questa aggiunta aveva dato un premio che è già stato usato: non posso annullarla da solo' };
+        }
+        return { ok: true, togliePremio: premiDaTogliere, stampsDopo: stamps };
+    },
+
+    // Annulla un'aggiunta fatta per errore: toglie i bollini e, se erano scattati, anche i premi non ancora usati
+    annullaAggiunta(customerId, historyId) {
+        const v = this.verificaAnnullaAggiunta(customerId, historyId);
+        if (!v.ok) return v;
+        const f = this.getFidelityCustomer(customerId);
+        const voce = f.history.find(h => h.id === historyId);
+        const adesso = new Date().toISOString();
+
+        f.stamps = v.stampsDopo;
+        f.totalStamps = Math.max(0, (f.totalStamps || 0) - voce.stamps);
+
+        // I premi appena sbloccati sono i più recenti tra quelli non ancora usati
+        for (let i = 0; i < v.togliePremio; i++) {
+            let idx = -1;
+            for (let k = f.rewards.length - 1; k >= 0; k--) { if (!f.rewards[k].redeemed) { idx = k; break; } }
+            if (idx >= 0) {
+                const premio = f.rewards[idx];
+                f.rewards.splice(idx, 1);
+                const vocePremio = f.history.find(h => h.type === 'reward_earned' && h.rewardId === premio.id);
+                if (vocePremio) vocePremio.annullato = true;
+            }
+        }
+
+        voce.annullato = true;
+        f.history.push({
+            id: Utils.generateId(),
+            type: 'aggiunta_annullata',
+            stamps: voce.stamps,
+            reason: 'Aggiunta annullata',
+            premiTolti: v.togliePremio,
+            date: adesso
+        });
+        f.updatedAt = adesso;
+        this.saveFidelity();
+        return { ok: true, togliePremio: v.togliePremio };
     },
 
     // Rimuovi bollini (per correzioni errori)
