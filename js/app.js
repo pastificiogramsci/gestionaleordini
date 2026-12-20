@@ -1231,6 +1231,49 @@ const App = {
         WhatsAppModule.sendCouponMessage(customer, coupon);
     },
 
+    // ---- Annulla bollini aggiunti per errore ----
+    mostraAnnullaBollini(customerId, historyId, n) {
+        const vecchia = document.getElementById('annulla-bollini-barra');
+        if (vecchia) vecchia.remove();
+        clearTimeout(this._timerAnnullaBollini);
+        const nome = (() => { const c = CustomersModule.getCustomerById(customerId); return c ? `${c.firstName || ''} ${c.lastName || ''}`.trim() : ''; })();
+        const barra = document.createElement('div');
+        barra.id = 'annulla-bollini-barra';
+        barra.style.cssText = 'position:fixed; left:12px; right:12px; top:12px; z-index:100001; background:#563522; color:#fff; border-radius:12px; padding:10px 12px; display:flex; align-items:center; gap:10px; box-shadow:0 6px 20px rgba(0,0,0,.35);';
+        barra.innerHTML = `<span style="flex:1; font-size:15px; font-weight:700;">+${n} ${n === 1 ? 'bollino' : 'bollini'}${nome ? ' a ' + this._escProd(nome) : ''}</span>
+            <button type="button" id="annulla-bollini-btn" style="background:#fff3c4; color:#5c3b00; border-radius:8px; padding:8px 14px; font-weight:700; min-height:44px;">↩️ Annulla</button>`;
+        document.body.appendChild(barra);
+        document.getElementById('annulla-bollini-btn').onclick = () => this.annullaAggiuntaBollini(customerId, historyId, true);
+        this._timerAnnullaBollini = setTimeout(() => { const b = document.getElementById('annulla-bollini-barra'); if (b) b.remove(); }, 12000);
+    },
+
+    annullaAggiuntaBollini(customerId, historyId, daBarra) {
+        const v = FidelityModule.verificaAnnullaAggiunta(customerId, historyId);
+        if (!v.ok) { Utils.showToast('⚠️ ' + v.motivo, 'warning'); return; }
+        if (!daBarra) {
+            const avviso = v.togliePremio ? `\n\nQuesta aggiunta aveva sbloccato ${v.togliePremio === 1 ? 'un premio' : v.togliePremio + ' premi'}: verrà tolto anche quello.` : '';
+            if (!confirm('Annullare questa aggiunta di bollini?' + avviso)) return;
+        }
+        const r = FidelityModule.annullaAggiunta(customerId, historyId);
+        if (!r.ok) { Utils.showToast('⚠️ ' + r.motivo, 'warning'); return; }
+
+        clearTimeout(this._timerAnnullaBollini);
+        const barra = document.getElementById('annulla-bollini-barra');
+        if (barra) barra.remove();
+        // Se è aperto l'avviso WhatsApp per questi bollini, non serve più
+        const wa = document.getElementById('wa-invio-overlay');
+        if (wa) wa.remove();
+        if (window.WhatsAppModule && Array.isArray(WhatsAppModule.codaInvii)) WhatsAppModule.codaInvii.length = 0;
+
+        Utils.showToast('↩️ Aggiunta annullata', 'success');
+        if (this.currentFidelityCustomer === customerId) this.openFidelityDetail(customerId);
+        if (document.getElementById('banco-cerca') && document.getElementById('banco-cerca').value.trim()) this.cercaClienteBanco();
+        this.aggiornaPremiHome();
+        this.loadFidelity();
+        const h = document.getElementById('fidelity-detail-history');
+        if (h && !h.classList.contains('hidden')) { h.classList.add('hidden'); this.showHistory(); }
+    },
+
     quickAddStamps(qty) {
         FidelityModule.addStamps(this.currentFidelityCustomer, qty);
         this.openFidelityDetail(this.currentFidelityCustomer);
@@ -1423,10 +1466,11 @@ const App = {
 
         if (!history.classList.contains('hidden')) {
             const fidelity = FidelityModule.getFidelityCustomer(this.currentFidelityCustomer);
-            const historyHtml = fidelity.history.map(h => `
-            <div class="border-b py-2">
-                <p class="text-sm font-medium">${h.type === 'earned' ? '+ ' + h.stamps + ' bollini' : h.type === 'reward_earned' ? '🎁 Premio guadagnato' : h.type === 'reward_redeemed' ? '✅ Premio ritirato' + (h.description && !/pasta fresca omaggio|^Premio fidelity$/i.test(h.description) ? ': ' + h.description : '') : h.type === 'stamps_removed' ? '− bollini tolti' : h.type}</p>
-                <p class="text-xs text-gray-500">${Utils.formatDateTime(h.date)}</p>
+            const historyHtml = fidelity.history.slice().reverse().map(h => `
+            <div class="border-b py-2" ${h.annullato ? 'style="opacity:.55;"' : ''}>
+                <p class="text-sm font-medium" ${h.annullato ? 'style="text-decoration:line-through;"' : ''}>${h.type === 'aggiunta_annullata' ? '↩️ Aggiunta annullata (−' + h.stamps + ' bollini' + (h.premiTolti ? ', premio tolto' : '') + ')' : h.type === 'earned' ? '+ ' + h.stamps + ' bollini' : h.type === 'reward_earned' ? '🎁 Premio guadagnato' : h.type === 'reward_redeemed' ? '✅ Premio ritirato' + (h.description && !/pasta fresca omaggio|^Premio fidelity$/i.test(h.description) ? ': ' + h.description : '') : h.type === 'stamps_removed' ? '− bollini tolti' : h.type}</p>
+                <p class="text-xs text-gray-500">${Utils.formatDateTime(h.date)}${h.annullato ? ' · annullato' : ''}</p>
+                ${h.type === 'earned' && !h.annullato && !h.orderId ? `<button type="button" onclick="app.annullaAggiuntaBollini('${fidelity.customerId || this.currentFidelityCustomer}', '${h.id}')" style="background:#f6e0bb; color:#563522; border-radius:8px; padding:4px 12px; min-height:36px; font-size:13px; font-weight:700; margin-top:4px;">↩️ Annulla questa aggiunta</button>` : ''}
             </div>
         `).join('');
             document.getElementById('fidelity-history-list').innerHTML = historyHtml || '<p class="text-sm text-gray-500">Nessuna cronologia</p>';
