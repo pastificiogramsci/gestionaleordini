@@ -2129,20 +2129,21 @@ const App = {
                 const nome = product ? product.name : 'Prodotto non trovato';
                 const qta = product ? Utils.formatProductQuantity(item.quantity, product, item) : item.quantity;
                 const notaRiga = this.htmlNotaProdotto(item);
+                const vaschette = this.htmlVaschetteBadge(item);
                 if (!item.prepared) {
                     return `<div class="mb-2"><div class="flex items-center justify-between gap-2 p-3 rounded-lg" style="background:#fee2e2; border:2px solid #ef4444;">
                         <div><p class="font-bold" style="color:#991b1b;">${nome}</p><p class="text-sm" style="color:#991b1b;">${qta}</p></div>
                         <div class="text-right"><span class="block text-sm font-extrabold mb-1" style="color:#dc2626;">❌ MANCA, non ancora fatto</span>
-                        <button type="button" onclick="app.markItemPrepared('${order.id}', ${idx})" class="px-4 py-2 rounded-lg font-bold text-white bg-green-600 hover:bg-green-700">✓ Fatto</button></div></div>${notaRiga}</div>`;
+                        <button type="button" onclick="app.markItemPrepared('${order.id}', ${idx})" class="px-4 py-2 rounded-lg font-bold text-white bg-green-600 hover:bg-green-700">✓ Fatto</button></div></div>${this.htmlVaschetteControllo(order.id, idx, item)}${notaRiga}</div>`;
                 }
                 if (item.assembled) {
                     return `<div class="mb-2"><button type="button" onclick="app.toggleAssemblato('${order.id}', ${idx})" class="w-full flex items-center justify-between gap-2 p-3 rounded-lg text-left" style="background:#dcfce7; border:2px solid #16a34a;">
                         <div><p class="font-bold" style="color:#166534;">${nome}</p><p class="text-sm" style="color:#166534;">${qta}</p></div>
-                        <span class="text-2xl">✅</span></button>${notaRiga}</div>`;
+                        <span class="text-2xl">✅</span></button>${vaschette ? '<div style="padding:0 4px;">' + vaschette + '</div>' : ''}${notaRiga}</div>`;
                 }
                 return `<div class="mb-2"><button type="button" onclick="app.toggleAssemblato('${order.id}', ${idx})" class="w-full flex items-center justify-between gap-2 p-3 rounded-lg text-left" style="background:#fff; border:2px solid #d6b98c;">
                     <div><p class="font-bold" style="color:#563522;">${nome}</p><p class="text-sm text-gray-600">${qta}</p></div>
-                    <span class="text-2xl">⬜</span></button>${notaRiga}</div>`;
+                    <span class="text-2xl">⬜</span></button>${vaschette ? '<div style="padding:0 4px;">' + vaschette + '</div>' : ''}${notaRiga}</div>`;
             }).join('');
             let azione;
             if (pronto) {
@@ -2354,7 +2355,7 @@ const App = {
                                 const it = od && od.items.find(i => i.productId === p.productId);
                                 return (it && (it.note || '').trim()) || (od && (od.notes || '').trim());
                             }).length;
-                            return nNote ? `<span class="text-sm font-extrabold rounded-full px-3 py-1" style="background:#fff3c4; color:#5c3b00;">📝 ${nNote}</span>` : '';
+                            return nNote ? `<span class="text-sm font-extrabold rounded-full px-3 py-1" style="background:#fff3c4; color:#5c3b00; white-space:nowrap;">📝 ${nNote}</span>` : '';
                         })()}
                         <span class="text-sm font-bold bg-white bg-opacity-30 rounded-full px-3 py-1">${p.orders.filter(o => {
                     const order = OrdersModule.getOrderById(o.orderId);
@@ -2378,7 +2379,7 @@ const App = {
                     <th class="px-3 py-2 text-left">Ordine</th>
                     <th class="px-3 py-2 text-left">Cliente</th>
                     <th class="px-3 py-2 text-right">Quantità</th>
-                    <th class="px-3 py-2 text-center">Sacchetti</th>
+                    <th class="px-3 py-2 text-center">Vaschette / sacchetti</th>
                     <th class="px-3 py-2 text-center">Stato</th>
                     <th class="px-3 py-2 text-center">Azione</th>
                 </tr>
@@ -2405,6 +2406,7 @@ const App = {
                             <td class="px-3 py-2">
                                 ${!isPrepared ? `
                                     <div class="flex flex-col gap-1 items-center">
+                                        ${this.htmlVaschetteControllo(o.orderId, itemIdx, item)}
                                         <input type="number" min="0" max="20" value="${bagsData.total || ''}" 
                                             placeholder="N°"
                                             onchange="app.updateBagCount('${o.orderId}', '${p.productId}', this.value)"
@@ -2424,7 +2426,7 @@ const App = {
                                             </span>
                                         ` : ''}
                                     </div>
-                                ` : '<span class="text-green-600 font-bold text-xs">✓</span>'}
+                                ` : '<span class="text-green-600 font-bold text-xs">✓</span>' + this.htmlVaschetteBadge(item)}
                             </td>
                             <td class="px-3 py-2 text-center">${isPrepared ? '<span class="text-green-600 font-bold">✓</span>' : '-'}</td>
                             <td class="px-3 py-2 text-center">
@@ -2473,6 +2475,7 @@ const App = {
                                 </div>
                                 
                                 ${this.htmlNotaProdotto(item)}${this.htmlNotaOrdine(order)}
+                                ${isPrepared ? this.htmlVaschetteBadge(item) : this.htmlVaschetteControllo(o.orderId, itemIdx, item)}
                                 
                                 ${isPrepared ? `
                                     <div class="space-y-2">
@@ -2967,6 +2970,7 @@ const App = {
                                                             <span class="w-2 h-2 bg-blue-500 rounded-full mr-2"></span>
                                                             <span><strong>${product?.name || 'Prodotto'}</strong> - ${Utils.formatProductQuantity(item.quantity, product, item)}${bagsInfo}</span>
                                                         </div>
+                                                        ${item.vaschette ? '<div class="ml-4">' + this.htmlVaschetteBadge(item) + '</div>' : ''}
                                                         ${(item.note || '').trim() ? `<div class="font-semibold text-sm rounded px-2 py-1 mt-1 ml-4" style="background:#fff3c4; color:#5c3b00;">📝 ${this._escProd(item.note.trim())}</div>` : ''}
                                                     </div>`;
                 }).join('')}
@@ -3416,13 +3420,20 @@ const App = {
     showProductOrders() {
         if (!this.currentProductFilter) return;
 
-        const orders = this.currentProductFilter.orders;
+        const f = this.currentProductFilter;
+        const orders = f.orders;
+
+        // La lista degli ordini sta nella scheda "Ordini": bisogna aprirla, altrimenti resta nascosta
+        this.switchTab('orders');
         this.displayOrders(orders);
 
-        Utils.showToast(`📋 ${orders.length} ordini visualizzati`, "info");
+        const riepilogo = document.getElementById('orders-filter-summary');
+        if (riepilogo) {
+            riepilogo.innerHTML = `📊 <strong>${orders.length} ${orders.length === 1 ? 'ordine' : 'ordini'}</strong> dalle statistiche: dal ${Utils.formatDate(f.da)} al ${Utils.formatDate(f.a)}. ` +
+                `<button type="button" onclick="app.clearOrderFilters()" style="background:#f6e0bb; color:#563522; border-radius:8px; padding:4px 12px; min-height:36px; font-weight:700;">Vedi tutti gli ordini</button>`;
+        }
 
-        // Scroll verso la lista
-        document.getElementById('orders-list').scrollIntoView({ behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     },
 
     openNewOrderModal() {
@@ -4716,6 +4727,7 @@ const App = {
                             <div class="flex-1">
                                 <p class="font-medium text-gray-800">${item.productName}</p>
                                 <p class="text-sm text-gray-600">Quantità: ${item.quantity} ${item.unit || 'kg'}</p>
+                                ${this.htmlVaschetteBadge(item)}
                                 ${this.htmlNotaProdotto(item)}
                                 ${bagsData.total > 0 ? `
                                     <div class="mt-2 bg-blue-50 rounded p-2">
@@ -5268,6 +5280,31 @@ const App = {
         const t = ((item && item.note) || '').trim();
         if (!t) return '';
         return `<div style="${this._stileNota}"><span style="${this._stileEtichettaNota}">📝 NOTA SU QUESTO PRODOTTO</span>${this._escProd(t)}</div>`;
+    },
+
+    // ---- Vaschette ----
+    htmlVaschetteBadge(item) {
+        const n = parseInt(item && item.vaschette, 10) || 0;
+        if (n <= 0) return '';
+        return `<span style="display:inline-block; background:#fdf1de; color:#563522; border:1px solid #e3cfae; border-radius:6px; padding:2px 8px; font-size:13px; font-weight:700; margin-top:4px;">📦 ${n} ${n === 1 ? 'vaschetta' : 'vaschette'}</span>`;
+    },
+
+    htmlVaschetteControllo(orderId, idx, item) {
+        const n = parseInt(item && item.vaschette, 10) || 0;
+        const tondo = 'width:44px; height:44px; border-radius:50%; background:#f6e0bb; color:#563522; font-size:22px; font-weight:700; padding:0; min-height:44px;';
+        return `<div style="display:flex; align-items:center; gap:10px; background:#fdf1de; border-radius:8px; padding:6px 10px; margin-top:6px;">
+            <span style="font-size:13px; font-weight:700; color:#563522; flex:1;">📦 Vaschette</span>
+            <button type="button" aria-label="Una vaschetta in meno" onclick="event.stopPropagation(); app.cambiaVaschette('${orderId}', ${idx}, -1)" style="${tondo}">−</button>
+            <span style="min-width:28px; text-align:center; font-size:22px; font-weight:700; color:#563522;">${n || '–'}</span>
+            <button type="button" aria-label="Una vaschetta in più" onclick="event.stopPropagation(); app.cambiaVaschette('${orderId}', ${idx}, 1)" style="${tondo}">+</button>
+        </div>`;
+    },
+
+    cambiaVaschette(orderId, idx, delta) {
+        const order = OrdersModule.getOrderById(orderId);
+        if (!order || !order.items[idx]) return;
+        const attuale = parseInt(order.items[idx].vaschette, 10) || 0;
+        if (OrdersModule.impostaVaschette(orderId, idx, attuale + delta)) this.ricaricaPreparazione();
     },
 
     // Quante note ci sono in un ordine (generale + per prodotto)
