@@ -147,7 +147,9 @@ const OrdersModule = {
                     ...newItem,
                     prepared: oldItem ? oldItem.prepared : false,
                     preparedAt: oldItem ? oldItem.preparedAt : undefined,
-                    assembled: oldItem && stessaQuantita ? !!oldItem.assembled : false
+                    assembled: oldItem && stessaQuantita ? !!oldItem.assembled : false,
+                    // Le vaschette scritte in preparazione restano anche se si modifica l'ordine
+                    ...(newItem.vaschette === undefined && oldItem && oldItem.vaschette ? { vaschette: oldItem.vaschette } : {})
                 };
             });
 
@@ -484,6 +486,19 @@ const OrdersModule = {
         item.preparedAt = adesso;
         if (!valore) item.assembled = false;
         order.updatedAt = adesso;
+    },
+
+    // Quante vaschette sono state preparate per un prodotto (0 = non indicato). Serve a organizzare l'assemblaggio.
+    impostaVaschette(orderId, itemIndex, quante) {
+        const order = this.getOrderById(orderId);
+        if (!order || !order.items[itemIndex]) return false;
+        if (order.status === this.ORDER_STATUS.DELIVERED || order.status === this.ORDER_STATUS.CANCELLED) return false;
+        const n = Math.max(0, Math.min(99, parseInt(quante, 10) || 0));
+        const item = order.items[itemIndex];
+        if (n > 0) item.vaschette = n; else delete item.vaschette;
+        order.updatedAt = new Date().toISOString();
+        this.saveOrders();
+        return true;
     },
 
     // In che punto del percorso è un ordine: 'prepare' (da preparare), 'assemble' (da assemblare),
