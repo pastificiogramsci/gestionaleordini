@@ -2140,16 +2140,40 @@ const App = {
         const o = document.getElementById('prep-vista-ordine');
         if (p) p.style.cssText = this.prepVista === 'ordine' ? off : on;
         if (o) o.style.cssText = this.prepVista === 'ordine' ? on : off;
+        // L'ordinamento si sceglie solo nella vista "Per ordine"
+        const barra = document.getElementById('prep-ordinamento');
+        if (barra) {
+            barra.style.display = this.prepVista === 'ordine' ? 'flex' : 'none';
+            const num = this.ordinamentoPrep() === 'numero';
+            const bn = document.getElementById('prep-ord-numero');
+            const bo = document.getElementById('prep-ord-orario');
+            if (bn) bn.style.cssText = num ? on : off;
+            if (bo) bo.style.cssText = num ? off : on;
+        }
+    },
+
+    // Come ordinare gli ordini nella vista "Per ordine": 'orario' (mattina/pomeriggio) oppure 'numero' (numero d'ordine)
+    ordinamentoPrep() {
+        try { return localStorage.getItem('prepOrdinamento') === 'numero' ? 'numero' : 'orario'; } catch (e) { return 'orario'; }
+    },
+
+    impostaOrdinamentoPrep(come) {
+        try { localStorage.setItem('prepOrdinamento', come === 'numero' ? 'numero' : 'orario'); } catch (e) {}
+        this.aggiornaToggleVista();
+        this.ricaricaPreparazione();
     },
 
     // Vista "Per ordine": ogni ordine con i suoi prodotti da spuntare (controllo incrociato della sera)
     displayPreparationPerOrdine(orders) {
         const container = document.getElementById('preparation-list');
         // Prima quelli ancora da fare, in fondo i pronti
+        const perNumero = this.ordinamentoPrep() === 'numero';
+        const numero = (a, b) => String(a.orderNumber || '').localeCompare(String(b.orderNumber || ''), undefined, {numeric: true});
         const ordinati = [...orders].sort((a, b) =>
             ((a.status === 'ready') - (b.status === 'ready')) ||
-            this.chiaveOrarioPrep(a).localeCompare(this.chiaveOrarioPrep(b)) ||
-            String(a.orderNumber).localeCompare(String(b.orderNumber), undefined, {numeric: true}));
+            (perNumero
+                ? (String(a.deliveryDate || '').localeCompare(String(b.deliveryDate || '')) || numero(a, b) || this.chiaveOrarioPrep(a).localeCompare(this.chiaveOrarioPrep(b)))
+                : (this.chiaveOrarioPrep(a).localeCompare(this.chiaveOrarioPrep(b)) || numero(a, b))));
         this.prontiAperti = this.prontiAperti || new Set();
         const scrollY = window.scrollY;
 
