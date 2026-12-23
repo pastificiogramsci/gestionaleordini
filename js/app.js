@@ -3484,6 +3484,141 @@ const App = {
         }
     },
 
+    // ---- Excel (.xlsx) delle vendite: per categoria, prodotti in ordine alfabetico, niente prodotti a zero ----
+    righeExcelVendite() {
+        const f = this.currentProductFilter;
+        if (!f) return [];
+        const confronta = (x, y) => String(x).localeCompare(String(y), 'it', { sensitivity: 'base' });
+        const gruppi = new Map();
+        f.righe.forEach(r => {
+            const kg = Math.round((r.kg || 0) * 1000) / 1000;
+            const pz = Math.round((r.pz || 0) * 1000) / 1000;
+            if (kg <= 0 && pz <= 0) return; // prodotti mai venduti: fuori dall'elenco
+            const media = r.prod && parseFloat(r.prod.averageWeight);
+            const pezzi = pz + (kg > 0 && media > 0 ? Math.round(kg / media) : 0);
+            const cat = ((r.prod && r.prod.category) || '').trim() || 'Senza categoria';
+            if (!gruppi.has(cat)) gruppi.set(cat, []);
+            gruppi.get(cat).push({ nome: r.nome, pezzi: pezzi || null, kg: kg || null, ordini: r.ordini.size });
+        });
+        return [...gruppi.keys()]
+            .sort((a, b) => (a === 'Senza categoria') - (b === 'Senza categoria') || confronta(a, b))
+            .map(cat => ({ categoria: cat, prodotti: gruppi.get(cat).sort((x, y) => confronta(x.nome, y.nome)) }));
+    },
+
+    scaricaExcelVendite() {
+        const f = this.currentProductFilter;
+        if (!f) { Utils.showToast('⚠️ Premi prima "Calcola"', 'error'); return; }
+        const gruppi = this.righeExcelVendite();
+        if (!gruppi.length) { Utils.showToast('⚠️ Nessun prodotto venduto da scaricare', 'warning'); return; }
+        try {
+            const periodo = f.da === f.a ? Utils.formatDate(f.da) : `dal ${Utils.formatDate(f.da)} al ${Utils.formatDate(f.a)}`;
+            const righe = [];
+            righe.push([{ v: `Vendite ${periodo}`, s: 1 }]);
+            righe.push([]);
+            righe.push([{ v: 'Prodotto', s: 2 }, { v: 'Pezzi', s: 2 }, { v: 'Kg', s: 2 }, { v: 'Ordini', s: 2 }]);
+            gruppi.forEach(g => {
+                righe.push([{ v: g.categoria.toUpperCase(), s: 3 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: '', s: 3 }]);
+                g.prodotti.forEach(p => righe.push([
+                    { v: p.nome },
+                    { v: p.pezzi },
+                    { v: p.kg, s: 4 },
+                    { v: p.ordini }
+                ]));
+                righe.push([]);
+            });
+            const blob = this.creaXlsx('Vendite', righe, [38, 10, 10, 10]);
+            const nome = f.da === f.a ? `vendite-${f.da}.xlsx` : `vendite-${f.da}-${f.a}.xlsx`;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = nome;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+            Utils.showToast('📥 Excel scaricato', 'success');
+        } catch (e) {
+            console.error('Errore Excel', e);
+            Utils.showToast('❌ Non sono riuscito a creare il file: ' + e.message, 'error');
+        }
+    },
+
+    // Crea un vero file .xlsx senza librerie esterne (funziona anche senza internet).
+    // righe = elenco di righe, ogni riga = elenco di celle { v: valore, s: stile }.
+    // Stili: 0 normale, 1 titolo, 2 intestazione, 3 categoria, 4 numero con 2 decimali.
+    creaXlsx(nomeFoglio, righe, larghezze) {
+        const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+        const lettera = i => String.fromCharCode(65 + i);
+        let sheetRows = '';
+        righe.forEach((riga, r) => {
+            const celle = riga.map((c, i) => {
+                if (!c || c.v === null || c.v === undefined || c.v === '') {
+                    return c && c.s ? `<c r="${lettera(i)}${r + 1}" s="${c.s}"/>` : '';
+                }
+                const rif = `${lettera(i)}${r + 1}`;
+                const st = c.s ? ` s="${c.s}"` : '';
+                if (typeof c.v === 'number') return `<c r="${rif}"${st}><v>${c.v}</v></c>`;
+                return `<c r="${rif}"${st} t="inlineStr"><is><t xml:space="preserve">${esc(c.v)}</t></is></c>`;
+            }).join('');
+            sheetRows += `<row r="${r + 1}">${celle}</row>`;
+        });
+        const cols = (larghezze || []).map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
+        const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${cols}</cols><sheetData>${sheetRows}</sheetData></worksheet>`;
+        const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF563522"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF6E0BB"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="3" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+        const file = {
+            '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+            '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+            'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${esc(nomeFoglio)}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+            'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+            'xl/styles.xml': styles,
+            'xl/worksheets/sheet1.xml': sheet
+        };
+        return this.creaZip(file);
+    },
+
+    // Zip semplice (senza compressione), quanto basta per un file .xlsx
+    creaZip(files) {
+        const enc = new TextEncoder();
+        if (!this._tabellaCrc) {
+            this._tabellaCrc = new Uint32Array(256);
+            for (let n = 0; n < 256; n++) {
+                let c = n;
+                for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+                this._tabellaCrc[n] = c >>> 0;
+            }
+        }
+        const crc32 = dati => {
+            let c = 0xFFFFFFFF;
+            for (let i = 0; i < dati.length; i++) c = this._tabellaCrc[(c ^ dati[i]) & 0xFF] ^ (c >>> 8);
+            return (c ^ 0xFFFFFFFF) >>> 0;
+        };
+        const parti = [];
+        const centrale = [];
+        let posizione = 0;
+        const u16 = n => [n & 255, (n >>> 8) & 255];
+        const u32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+        Object.keys(files).forEach(nome => {
+            const nomeB = enc.encode(nome);
+            const dati = enc.encode(files[nome]);
+            const crc = crc32(dati);
+            const locale = new Uint8Array([0x50, 0x4B, 0x03, 0x04, ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21),
+                ...u32(crc), ...u32(dati.length), ...u32(dati.length), ...u16(nomeB.length), ...u16(0), ...nomeB]);
+            parti.push(locale, dati);
+            centrale.push(new Uint8Array([0x50, 0x4B, 0x01, 0x02, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21),
+                ...u32(crc), ...u32(dati.length), ...u32(dati.length), ...u16(nomeB.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0),
+                ...u32(0), ...u32(posizione), ...nomeB]));
+            posizione += locale.length + dati.length;
+        });
+        const dimCentrale = centrale.reduce((t, c) => t + c.length, 0);
+        const fine = new Uint8Array([0x50, 0x4B, 0x05, 0x06, ...u16(0), ...u16(0), ...u16(centrale.length), ...u16(centrale.length),
+            ...u32(dimCentrale), ...u32(posizione), ...u16(0)]);
+        return new Blob([...parti, ...centrale, fine], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    },
+
     // Mostra ordini filtrati per prodotto
     showProductOrders() {
         if (!this.currentProductFilter) return;
